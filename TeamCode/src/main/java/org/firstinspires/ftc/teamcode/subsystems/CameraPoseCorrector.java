@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.subsystems;
+﻿package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -30,7 +30,7 @@ public class CameraPoseCorrector {
     private boolean haveFix;
 
     /** Call once per loop after odometry.update(). Returns true when the pose was moved. */
-    public boolean update(DeadWheelOdometry odometry, List<AprilTagDetection> detections) {
+    public boolean update(MecanumImuOdometry odometry, List<AprilTagDetection> detections) {
         if (!TunableValues.VISION_FIX_ENABLED || !odometry.isPresent()) {
             return false;
         }
@@ -80,7 +80,7 @@ public class CameraPoseCorrector {
                 sinceFix.seconds());
     }
 
-    private void addSightings(DeadWheelOdometry odometry, List<AprilTagDetection> detections, double now) {
+    private void addSightings(MecanumImuOdometry odometry, List<AprilTagDetection> detections, double now) {
         if (detections == null || detections.isEmpty()) {
             return;
         }

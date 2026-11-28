@@ -93,6 +93,38 @@ public class MecanumDrivetrain implements DrivetrainInterface {
         wasActive = active;
     }
 
+    @Override
+    public int[] getWheelPositions() {
+        return new int[] { position(fl), position(fr), position(bl), position(br) };
+    }
+
+    @Override
+    public double meanAbsTickDelta(int[] start) {
+        if (start == null || start.length < 4) {
+            return 0.0;
+        }
+        int[] now = getWheelPositions();
+        double sum = 0.0;
+        int count = 0;
+        DcMotor[] motors = { fl, fr, bl, br };
+        for (int i = 0; i < 4; i++) {
+            if (motors[i] == null) {
+                continue;
+            }
+            sum += Math.abs(now[i] - start[i]);
+            count++;
+        }
+        return count == 0 ? 0.0 : sum / count;
+    }
+
+    @Override
+    public double meanAbsTravelInches(int[] start, double ticksPerInch) {
+        if (ticksPerInch <= 1e-6) {
+            return 0.0;
+        }
+        return meanAbsTickDelta(start) / ticksPerInch;
+    }
+
     private void applyMix(double x, double y, double rx) {
         double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1.0);
         applyPowers(
@@ -132,5 +164,9 @@ public class MecanumDrivetrain implements DrivetrainInterface {
             return 0.0;
         }
         return ((DcMotorEx) motor).getVelocity();
+    }
+
+    private static int position(DcMotor motor) {
+        return motor == null ? 0 : motor.getCurrentPosition();
     }
 }

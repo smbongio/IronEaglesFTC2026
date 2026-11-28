@@ -7,7 +7,7 @@ In the initialization phase, the robot must identify all hardware. The hardware 
 * **4 wheel motors** (REV DC motor)
 * **1 intake motor** (REV DC motor, open-loop power, no encoder)
 * **2 shooter motors** (REV DC motors: leader on Expansion Hub port 2 with speed control in ticks/second from its own encoder; follower on port 3 gets the leader's power every loop)
-* **1 hopper servo** (REV Smart Servo in continuous mode on Expansion Hub servo port 0, open-loop speed, no position feedback)
+* **1 hopper servo** (REV Smart Servo in angular/position mode on Expansion Hub servo port 0; home 0.5, feed ±180°)
 * **3 dead-wheel odometry pods** (left and right front-to-back, one side-to-side at the rear)
 * **An LED strip** (solid alliance color)
 
@@ -27,9 +27,9 @@ Live constants (red side): `FIELD_SIZE_IN`, `START_POSE_X_IN`, `START_POSE_Y_IN`
 
 Four programs: **Red Cell Up**, **Red Cell Down**, **Blue Cell Up**, **Blue Cell Down**. At the start, red's audience-side cell and blue's far-side cell are tipped up. The shooter and camera are on the back; the intake bumper touches the start wall.
 
-* **Cell up:** start with the intake bumper on the wall facing the up cell (red: audience wall at (63, −11); blue: far wall at (−63, +11)). Back up 12 in toward the cell (while turning the hopper 90° from its loaded horizontal position to vertical), spin the shooter 2 s, turn the hopper 180° twice (it ends vertical), park.
+* **Cell up:** start with the intake bumper on the wall facing the up cell (red: audience wall at (63, −11); blue: far wall at (−63, +11)). Back up 12 in toward the cell (hopper at home 0.5), spin the shooter 2 s, hold hopper at feed 1.0 for 2 s, return hopper to 0.5, stop shooter, park.
 * **Cell down:** start on the opposite wall (red: (−63, −11); blue: (63, +11)), back up 12 in, wait 10 s for the partner to tip the hive, then shoot and park the same way.
-* **Park:** drive along the park lane (Y = −40 for red) to the loading zone (red tile A5, X −47.5 to −24.5 on the red wall; blue tile F2, mirrored by the rotation). The robot center goes on the zone edge nearest the wall it started on, so half the robot is in and the partner has the other half. Intake bumper toward the alliance wall; it pushes into the wall to reset Y and heading.
+* **Park:** drive along the park lane (Y = −40 for red) to the loading zone (red tile A5, X −47.5 to −24.5 on the red wall; blue tile F2, mirrored by the rotation). The robot center targets the zone edge nearest the start wall, inset 3 in toward the zone center (audience start → X −27.5, far start → X −44.5), so a short miss still lands inside. Intake bumper toward the alliance wall; it pushes into the wall to reset Y and heading.
 * **Camera check:** the camera faces the hive. If it sees cell tags in enough frames, it corrects X (only), and re-parks if X is more than 4 in off. If it sees nothing, the robot stays put.
 * The Driver Hub shows **CELL SEEN AT** in INIT and during the camera check: where the camera puts each cell it sees if the odometry pose is right. Use it at a known pose to set `VISION_UP_CELL_X_IN`, `VISION_DOWN_CELL_X_IN`, `VISION_CELL_Y_IN`, and measure `CAMERA_*`.
 
@@ -81,8 +81,8 @@ Gamepad 2 should handle the operations of the robot.
 * **Right Bumper:** Perform an "aim-assist" shot, defined later.
 * **Left Trigger:** Spin the intake motor at a predefined speed.
 * **Left Bumper:** Spin the intake motor in the opposite direction at full speed.
-* **X Button:** Spin the hopper in the feeding direction (move 180 degrees).
-* **Y Button:** Spin the hopper in the opposite feeding direction (move -180 degrees).
+* **X Button:** Hold to move the hopper to the feed position (180° from home); release returns home.
+* **Y Button:** Hold to move the hopper to the reverse feed position; release returns home.
 * **A Button:** Spin the shooter motor in the shooting direction.
 * **B Button:** Spin the shooter motor in the opposite shooting direction.
 

@@ -6,7 +6,7 @@ TeleOp: `IronEaglesTeleOp2026`.
 
 | Input | Action |
 |---|---|
-| Left stick | Drive, field-centric (stick-up drives away from your alliance wall) |
+| Left stick | Drive, robot-centric (stick-up = robot forward, stick-right = strafe right) |
 | Right stick left/right | Turn |
 | Back | Reset heading to the TeleOp start heading. After Autonomous that is the park heading (intake facing your alliance wall); otherwise the alliance start heading (intake facing the start wall). Point the robot that way first. |
 
@@ -22,15 +22,16 @@ During **INIT** (before pressing start):
 
 | Input | Action |
 |---|---|
-| Right trigger (hold) | Shooter forward at the target speed |
-| Right bumper (hold) | Shooter reverse at the target speed |
-| D-pad up (tap) | Shooter target +50 ticks/s |
-| D-pad down (tap) | Shooter target −50 ticks/s |
+| Right trigger (hold) | Shooter forward at power |
+| Right bumper (hold) | Shooter reverse at power |
+| D-pad up (tap) | Shooter power +5% |
+| D-pad down (tap) | Shooter power −5% |
 | Left trigger (hold) | Intake forward (50% power) |
 | Left bumper (hold) | Intake reverse (50% power) |
-| X (hold) | Hopper forward |
-| Y (hold) | Hopper reverse |
+| X (hold) | Hopper to feed position (180° from home); release returns home |
+| Y (hold) | Hopper to reverse feed; release returns home |
+| Right stick up/down | Drawbridge: up raises (1), down lowers (0); release holds position |
 
-The shooter target starts at 1000 ticks/s and stays between 0 and 3000. The Driver Hub's `SHOOTER TICKS/S` line shows the target and the measured speed. Releasing the trigger or bumper lets the flywheel coast to a stop.
+The shooter starts at 50% open-loop power (D-pad ±5%, 0–100%). Hub `SHOOTER` shows commanded %, applied %, and measured ticks/s. Logs print `[FLYWHEEL] power= now=` about every 0.2 s while spinning.
 
-Defaults live in `TeamCode/.../config/TunableValues.java` (`SHOOTER_TARGET_TPS`, `SHOOTER_TPS_STEP`, `INTAKE_POWER`, `HOPPER_MANUAL_POWER`).
+Defaults live in `TeamCode/.../config/TunableValues.java` (`SHOOTER_POWER`, `SHOOTER_POWER_STEP`, `INTAKE_POWER`, `HOPPER_HOME_POS`, `HOPPER_FEED_POS`).

@@ -12,6 +12,10 @@
             <Motor type="UnspecifiedMotor" name="chPort3" port="3" />
             <!-- Servo port 0: REV Blinkin LED Driver. -->
             <RevBlinkinLedDriver name="chServo0" port="0" />
+            <!-- Servo port 4: drawbridge. Position 1 = up, 0 = down. -->
+            <Servo name="chServo4" port="4" />
+            <!-- Built-in Control Hub IMU (BHI260AP). Do not rename; code expects "imu". -->
+            <ControlHubImuBHI260AP name="imu" port="0" bus="0" />
         </LynxModule>
         <LynxModule name="Expansion Hub 2" port="2">
             <!-- Motor port 0: intake motor (power only). Encoder jack: RIGHT odometry pod (front-to-back). -->
@@ -22,9 +26,9 @@
             <Motor type="UnspecifiedMotor" name="ehPort2" port="2" />
             <!-- Motor port 3: shooter follower motor (copies port 2's power). Encoder jack: X wheel = REAR odometry pod (side-to-side). -->
             <Motor type="UnspecifiedMotor" name="ehPort3" port="3" />
-            <!-- Servo port 0: hopper, REV Smart Servo programmed to continuous mode. -->
-            <ContinuousRotationServo name="ehServo0" port="0" />
+            <!-- Servo port 0: hopper, REV Smart Servo in angular (position) mode. -->
+            <Servo name="ehServo0" port="0" />
         </LynxModule>
     </LynxUsbDevice>
-    <Webcam name="camera" serialNumber="BHI260AP" />
+    <Webcam name="camera" serialNumber="D8EE2F6F" />
 </Robot>

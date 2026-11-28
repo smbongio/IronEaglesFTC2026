@@ -2,26 +2,28 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.teamcode.config.TunableValues;
 import org.firstinspires.ftc.teamcode.interfaces.ShooterInterface;
 
 /**
- * Two-motor shooter. ehPort2 is the leader: our speed loop sets its power from its own
- * encoder. Every {@link #update()} the follower on ehPort3 gets the leader's power
- * (times {@link TunableValues#SHOOTER_FOLLOW_DIR}).
+ * Two-motor shooter, open-loop power. ehPort2 is the leader; every {@link #update()} the
+ * follower on ehPort3 gets the leader's power (times {@link TunableValues#SHOOTER_FOLLOW_DIR}).
  *
- * The loop runs here, not in the hub, because in hub velocity mode getPower() only reports
- * the target as a fraction, not the power actually applied, so the follower couldn't match.
  * ehPort3's encoder is the rear odometry pod: never reset it or change its direction.
+ * Leader encoder is kept only so we can log measured ticks/s for tuning.
  */
 public class ShooterSubsystem implements ShooterInterface {
 
     private final DcMotorEx leader;
     private final DcMotor follower;
+    private final ElapsedTime logTimer = new ElapsedTime();
     private String lastCommand = "init";
-    private double commandedTps = 0.0;
+    /** Signed fraction of {@link TunableValues#SHOOTER_POWER} while running; 0 when stopped. */
+    private double commandedSign = 0.0;
+    private boolean wasLogging;
 
     public ShooterSubsystem(DcMotor leaderMotor, DcMotor followerMotor) {
         if (leaderMotor instanceof DcMotorEx) {
@@ -40,14 +42,17 @@ public class ShooterSubsystem implements ShooterInterface {
         }
     }
 
-    /** {@code speed} is +1 forward or -1 reverse, scaled by the target ticks/second. */
+    /** {@code speed} is +1 forward or -1 reverse at the current {@link TunableValues#SHOOTER_POWER}. */
     @Override
     public void runShooter(double speed) {
         lastCommand = "run";
-        commandedTps = speed * TunableValues.SHOOTER_TARGET_TPS;
+        commandedSign = Math.signum(speed);
+        if (commandedSign == 0.0 && speed != 0.0) {
+            commandedSign = speed > 0.0 ? 1.0 : -1.0;
+        }
     }
 
-    /** Same as {@link #runShooter}: a fraction of the target ticks/second. */
+    /** Open-loop: same as {@link #runShooter} using the sign of {@code power}. */
     @Override
     public void setPower(double power) {
         runShooter(power);
@@ -57,7 +62,7 @@ public class ShooterSubsystem implements ShooterInterface {
     @Override
     public void stop() {
         lastCommand = "stop";
-        commandedTps = 0.0;
+        commandedSign = 0.0;
     }
 
     @Override
@@ -66,20 +71,19 @@ public class ShooterSubsystem implements ShooterInterface {
             return;
         }
         double power = 0.0;
-        if (commandedTps != 0.0) {
-            double error = commandedTps - getMeasuredTps();
-            power = Range.clip(TunableValues.SHOOTER_KF * commandedTps + TunableValues.SHOOTER_KP * error,
-                    -1.0, 1.0);
+        if (commandedSign != 0.0) {
+            power = Range.clip(commandedSign * TunableValues.SHOOTER_POWER, -1.0, 1.0);
         }
         leader.setPower(power * TunableValues.SHOOTER_DIR);
         if (follower != null) {
             follower.setPower(leader.getPower() * TunableValues.SHOOTER_FOLLOW_DIR);
         }
+        logDiagnostics();
     }
 
     @Override
     public boolean isRunning() {
-        return leader != null && commandedTps != 0.0;
+        return leader != null && commandedSign != 0.0;
     }
 
     @Override
@@ -88,8 +92,8 @@ public class ShooterSubsystem implements ShooterInterface {
     }
 
     @Override
-    public double getTargetTps() {
-        return commandedTps;
+    public double getCommandedPower() {
+        return commandedSign * TunableValues.SHOOTER_POWER;
     }
 
     @Override
@@ -102,7 +106,21 @@ public class ShooterSubsystem implements ShooterInterface {
         if (leader == null) {
             return lastCommand + " motor=NULL";
         }
-        return String.format("%s target=%.0f measured=%.0f ticks/s power=%.2f",
-                lastCommand, commandedTps, getMeasuredTps(), getAppliedPower());
+        return String.format("%s power=%.0f%% measured=%.0f ticks/s",
+                lastCommand, getCommandedPower() * 100.0, getMeasuredTps());
+    }
+
+    private void logDiagnostics() {
+        if (commandedSign == 0.0) {
+            wasLogging = false;
+            return;
+        }
+        if (wasLogging && logTimer.seconds() < TunableValues.SHOOTER_LOG_PERIOD_S) {
+            return;
+        }
+        RobotLog.i("[FLYWHEEL] power=%.0f%% now=%.0f ticks/s",
+                getCommandedPower() * 100.0, getMeasuredTps());
+        logTimer.reset();
+        wasLogging = true;
     }
 }

@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode;
+﻿package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -7,18 +7,16 @@ import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.teamcode.config.Alliance;
 import org.firstinspires.ftc.teamcode.config.MatchState;
 import org.firstinspires.ftc.teamcode.config.TunableValues;
-import org.firstinspires.ftc.teamcode.control.DriveVelocityAssist;
 import org.firstinspires.ftc.teamcode.subsystems.AprilTagVision;
 import org.firstinspires.ftc.teamcode.subsystems.CameraPoseCorrector;
 import org.firstinspires.ftc.teamcode.subsystems.HardwareHealthMonitor;
-import org.firstinspires.ftc.teamcode.subsystems.DeadWheelOdometry;
+import org.firstinspires.ftc.teamcode.subsystems.MecanumImuOdometry;
 
 @TeleOp(name = "IronEaglesTeleOp2026", group = "TeleOp")
 public class IronEaglesTeleOp2026 extends LinearOpMode {
 
     private final IronEaglesHardware robot = new IronEaglesHardware();
-    private final DriveVelocityAssist driveAssist = new DriveVelocityAssist();
-    private DeadWheelOdometry odometry;
+    private MecanumImuOdometry odometry;
     private AprilTagVision vision;
     private final CameraPoseCorrector cameraFix = new CameraPoseCorrector();
     private HardwareHealthMonitor hardwareHealth;
@@ -47,7 +45,8 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
         alliance = MatchState.alliance;
         useAutoPose = alliance != null && MatchState.hasAutoPose;
         Alliance startSide = alliance != null ? alliance : Alliance.RED;
-        odometry = new DeadWheelOdometry(robot.leftPod, robot.rightPod, robot.rearPod,
+        odometry = new MecanumImuOdometry(hardwareMap,
+                robot.frontLeft, robot.frontRight, robot.backLeft, robot.backRight,
                 startSide.startXIn(), startSide.startYIn(), startSide.startHeadingDeg());
         vision = new AprilTagVision(hardwareMap, robot.camera);
         vision.sample();
@@ -76,6 +75,7 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
                 useAutoPose = false;
                 RobotLog.i("[ALLIANCE] Auto pose discarded; using %s start pose.", alliance);
             }
+            robot.getHopper().goHome();
             writeInitTelemetry();
             sleep(20);
         }
@@ -85,8 +85,9 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
             return;
         }
         applyAllianceAtStart();
-        RobotLog.i("OpMode Started: Match timer running. alliance=%s heading=%.1f",
-                alliance, odometry.getHeadingDegrees());
+        robot.getHopper().goHome();
+        RobotLog.i("OpMode Started: Match timer running. alliance=%s heading=%.1f hopper=%.2f",
+                alliance, odometry.getHeadingDegrees(), robot.getHopper().getCommandedPosition());
 
         loopTimer.reset();
         loopWindowTimer.reset();
@@ -110,10 +111,11 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
                 double rx = squareStick(Math.abs(rawRx) > 0.05 ? rawRx : 0.0);
 
                 updateSpeedTargets();
-                driveFieldCentric(x, y, rx);
+                driveRobotCentric(x, y, rx);
                 updateIntake();
                 updateShooter();
                 updateHopper();
+                updateDrawbridge();
 
                 robot.getDrivetrain().logWheelDiagnostics();
                 odometry.logOdometryDiagnostics();
@@ -125,7 +127,8 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
         }
     }
 
-    private void driveFieldCentric(double x, double y, double rx) {
+    /** Stick-up = robot forward, stick-right = strafe right, regardless of field heading. */
+    private void driveRobotCentric(double x, double y, double rx) {
         boolean isManualDriving = (x != 0 || y != 0 || rx != 0);
         if (isManualDriving && !wasManualDriving) {
             RobotLog.i("[MANUAL DRIVETRAIN] Joysticks engaged -> Y: %.2f | X: %.2f | Rot: %.2f heading: %.1f",
@@ -135,20 +138,7 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
             RobotLog.i("[MANUAL DRIVETRAIN] Joysticks released -> Drivetrain stopped.");
             wasManualDriving = false;
         }
-
-        double heading = odometry.isPresent()
-                ? odometry.getDriveHeadingDegrees(alliance.stickZeroDeg()) : 0.0;
-        if (odometry.hasLocalizerVelocity()) {
-            int sign = alliance.driverFieldSign();
-            driveAssist.apply(x, y, rx, sign * odometry.getVelXMmS(), sign * odometry.getVelYMmS(),
-                    odometry.getVelHeadingRadS());
-            x = driveAssist.getX();
-            y = driveAssist.getY();
-            rx = driveAssist.getRx();
-        } else {
-            driveAssist.reset();
-        }
-        robot.getDrivetrain().driveFieldCentric(x, y, rx, heading);
+        robot.getDrivetrain().drive(x, y, rx);
     }
 
     private void updateIntake() {
@@ -194,49 +184,63 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
 
     private void logShooterStart(String direction) {
         if (!wasFlywheelRunning) {
-            RobotLog.i("[FLYWHEEL] Manual %s at %.0f ticks/s.",
-                    direction, TunableValues.SHOOTER_TARGET_TPS);
+            RobotLog.i("[FLYWHEEL] Manual %s at %.0f%% power.",
+                    direction, TunableValues.SHOOTER_POWER * 100.0);
             wasFlywheelRunning = true;
         }
     }
 
     private void updateHopper() {
         if (gamepad2.x) {
-            logHopperStart("forward");
-            robot.getHopper().runHopper(TunableValues.HOPPER_MANUAL_POWER);
+            if (!wasHopperRunning) {
+                RobotLog.i("[HOPPER] X held -> feed pos %.2f (power=%.0f%% now=%.0f ticks/s)",
+                        TunableValues.HOPPER_FEED_POS,
+                        robot.getShooter().getCommandedPower() * 100.0,
+                        robot.getShooter().getMeasuredTps());
+                wasHopperRunning = true;
+            }
+            robot.getHopper().goFeed();
         } else if (gamepad2.y) {
-            logHopperStart("reverse");
-            robot.getHopper().runHopper(-TunableValues.HOPPER_MANUAL_POWER);
+            if (!wasHopperRunning) {
+                RobotLog.i("[HOPPER] Y held -> reverse feed pos %.2f (power=%.0f%% now=%.0f ticks/s)",
+                        TunableValues.HOPPER_FEED_REVERSE_POS,
+                        robot.getShooter().getCommandedPower() * 100.0,
+                        robot.getShooter().getMeasuredTps());
+                wasHopperRunning = true;
+            }
+            robot.getHopper().goFeedReverse();
         } else {
             if (wasHopperRunning) {
-                RobotLog.i("[HOPPER] Released -> Hopper stopped.");
+                RobotLog.i("[HOPPER] Released -> home pos %.2f", TunableValues.HOPPER_HOME_POS);
                 wasHopperRunning = false;
             }
-            robot.getHopper().stop();
+            robot.getHopper().goHome();
         }
     }
 
-    private void logHopperStart(String direction) {
-        if (!wasHopperRunning) {
-            RobotLog.i("[HOPPER] Manual %s.", direction);
-            wasHopperRunning = true;
+    /** Gamepad 2 right stick Y: up → 1 (raised), down → 0 (lowered). Center holds last position. */
+    private void updateDrawbridge() {
+        double stick = -gamepad2.right_stick_y;
+        if (Math.abs(stick) < TunableValues.DRAWBRIDGE_STICK_DEADZONE) {
+            return;
         }
+        double position = (stick + 1.0) / 2.0;
+        robot.getDrawbridge().setPosition(position);
     }
 
     private void updateSpeedTargets() {
         if (gamepad2.dpad_up && !wasGp2DpadUp) {
-            bumpShooterTarget(TunableValues.SHOOTER_TPS_STEP);
+            bumpShooterPower(TunableValues.SHOOTER_POWER_STEP);
         } else if (gamepad2.dpad_down && !wasGp2DpadDown) {
-            bumpShooterTarget(-TunableValues.SHOOTER_TPS_STEP);
+            bumpShooterPower(-TunableValues.SHOOTER_POWER_STEP);
         }
         wasGp2DpadUp = gamepad2.dpad_up;
         wasGp2DpadDown = gamepad2.dpad_down;
     }
 
-    private static void bumpShooterTarget(double delta) {
-        TunableValues.SHOOTER_TARGET_TPS = Math.max(0.0,
-                Math.min(TunableValues.SHOOTER_MAX_TPS, TunableValues.SHOOTER_TARGET_TPS + delta));
-        RobotLog.i("[SHOOTER TARGET] %.0f ticks/s", TunableValues.SHOOTER_TARGET_TPS);
+    private static void bumpShooterPower(double delta) {
+        TunableValues.SHOOTER_POWER = Math.max(0.0, Math.min(1.0, TunableValues.SHOOTER_POWER + delta));
+        RobotLog.i("[SHOOTER POWER] %.0f%%", TunableValues.SHOOTER_POWER * 100.0);
     }
 
     private void chooseAlliance(Alliance chosen) {
@@ -281,6 +285,8 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
             telemetry.addData("START POSE", "%s start: X %.1f Y %.1f heading %.1f",
                     side, side.startXIn(), side.startYIn(), side.startHeadingDeg());
         }
+        telemetry.addData("HOPPER POS", "%.2f (should be 0.50 at rest)",
+                robot.getHopper().getCommandedPosition());
         if (robot.missingDevices.isEmpty()) {
             telemetry.addData("STATUS", "Initialized - All devices found!");
         } else {
@@ -294,16 +300,20 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
         telemetry.addData("ALLIANCE", alliance);
         telemetry.addData("FIELD X IN", poseInches(true));
         telemetry.addData("FIELD Y IN", poseInches(false));
-        telemetry.addData("LEFT POD TICKS", podTicks(odometry.getLeftTicks()));
-        telemetry.addData("RIGHT POD TICKS", podTicks(odometry.getRightTicks()));
-        telemetry.addData("REAR POD TICKS", podTicks(odometry.getRearTicks()));
+        telemetry.addData("DRIVE TICKS", "FL %s FR %s BL %s BR %s",
+                podTicks(odometry.getLeftTicks()), podTicks(odometry.getRightTicks()),
+                podTicks(odometry.getRearTicks()), podTicks(odometry.getBrTicks()));
         telemetry.addData("HEADING DEGREES", headingLine());
         telemetry.addData("TOTAL TURN DEGREES", totalTurnLine());
         telemetry.addData("CAMERA FIX", cameraFix.getStatus());
-        telemetry.addData("SHOOTER TICKS/S", "%.0f set / %.0f now (%.0f%% power)",
-                TunableValues.SHOOTER_TARGET_TPS,
-                robot.getShooter().getMeasuredTps(),
-                Math.abs(robot.getShooter().getAppliedPower()) * 100.0);
+        telemetry.addData("HOPPER POS", "%.2f (0.5 home / 1 feed / 0 reverse)",
+                robot.getHopper().getCommandedPosition());
+        telemetry.addData("DRAWBRIDGE POS", "%.2f (1 up / 0 down)",
+                robot.getDrawbridge().getCommandedPosition());
+        telemetry.addData("SHOOTER", "%.0f%% cmd / %.0f%% applied / %.0f ticks/s",
+                TunableValues.SHOOTER_POWER * 100.0,
+                Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
+                robot.getShooter().getMeasuredTps());
         telemetry.addData("INTAKE POWER", "%.0f%%",
                 Math.abs(robot.getIntake().getAppliedPower()) * 100.0);
         telemetry.addData("BATTERY V", batteryLine());

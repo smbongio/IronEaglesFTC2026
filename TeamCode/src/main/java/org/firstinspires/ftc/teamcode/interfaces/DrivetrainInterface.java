@@ -43,4 +43,19 @@ public interface DrivetrainInterface {
      * Writes gamepad vs requested power vs encoder ticks/s to RobotLog when due.
      */
     void logWheelDiagnostics();
+
+    /**
+     * Current encoder positions FL, FR, BL, BR (0 if that motor is missing).
+     * These are the drive motors' own encoders, not the dead-wheel pods.
+     */
+    int[] getWheelPositions();
+
+    /** Mean |Δencoder| across present drive motors since {@code start}. */
+    double meanAbsTickDelta(int[] start);
+
+    /**
+     * Mean absolute encoder travel since {@code start} in inches (forward or strafe).
+     * Uses {@code ticksPerInch} so strafe can use a different scale than forward.
+     */
+    double meanAbsTravelInches(int[] start, double ticksPerInch);
 }

@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevBlinkinLedDriver;
-import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
@@ -14,6 +13,7 @@ import org.firstinspires.ftc.teamcode.interfaces.IntakeInterface;
 import org.firstinspires.ftc.teamcode.interfaces.RobotHardwareInterface;
 import org.firstinspires.ftc.teamcode.interfaces.ShooterInterface;
 import org.firstinspires.ftc.teamcode.subsystems.BlinkinLedSubsystem;
+import org.firstinspires.ftc.teamcode.subsystems.DrawbridgeSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.HopperSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.IntakeSubsystem;
 import org.firstinspires.ftc.teamcode.subsystems.MecanumDrivetrain;
@@ -34,13 +34,14 @@ public class IronEaglesHardware implements RobotHardwareInterface {
     public DcMotor backLeft;    // chPort2
     public DcMotor frontLeft;   // chPort3
     public RevBlinkinLedDriver blinkin;  // chServo0
+    public Servo drawbridge;    // chServo4. 1 = up, 0 = down.
     public WebcamName camera;   // camera (USB)
 
     public DcMotor intake;      // ehPort0
     public DcMotor shooter;     // ehPort2
     public DcMotor shooterFollow;  // ehPort3. Same device object as rearPod.
-    // REV Smart Servo, continuous mode.
-    public CRServo hopper;      // ehServo0
+    // REV Smart Servo, angular (position) mode.
+    public Servo hopper;        // ehServo0
 
     // Dead-wheel encoders. A pod on a motor port shares that port's one encoder jack.
     public DcMotor rightPod;    // ehPort0 encoder (front-to-back). Same device object as intake.
@@ -54,6 +55,7 @@ public class IronEaglesHardware implements RobotHardwareInterface {
     private HopperSubsystem hopperSubsystem;
     private ShooterSubsystem shooterSubsystem;
     private BlinkinLedSubsystem ledSubsystem;
+    private DrawbridgeSubsystem drawbridgeSubsystem;
 
     private <T> T getHardwareSafely(HardwareMap hardwareMap, Class<T> clazz, String name) {
         try {
@@ -79,13 +81,6 @@ public class IronEaglesHardware implements RobotHardwareInterface {
             RobotLog.i("Total Servos found in active HardwareMap: " + hardwareMap.servo.size());
             for (Map.Entry<String, Servo> entry : hardwareMap.servo.entrySet()) {
                 RobotLog.i(" -> Configured Servo: '" + entry.getKey() + "'");
-            }
-        } catch (Exception ignored) {}
-
-        try {
-            RobotLog.i("Total CRServos found in active HardwareMap: " + hardwareMap.crservo.size());
-            for (Map.Entry<String, CRServo> entry : hardwareMap.crservo.entrySet()) {
-                RobotLog.i(" -> Configured CRServo: '" + entry.getKey() + "'");
             }
         } catch (Exception ignored) {}
 
@@ -125,13 +120,14 @@ public class IronEaglesHardware implements RobotHardwareInterface {
         backLeft   = getHardwareSafely(hardwareMap, DcMotor.class, "chPort2");
         frontLeft  = getHardwareSafely(hardwareMap, DcMotor.class, "chPort3");
         blinkin    = getHardwareSafely(hardwareMap, RevBlinkinLedDriver.class, "chServo0");
+        drawbridge = getHardwareSafely(hardwareMap, Servo.class, "chServo4");
 
         // Expansion Hub
         intake   = getHardwareSafely(hardwareMap, DcMotor.class, "ehPort0");
         leftPod  = getHardwareSafely(hardwareMap, DcMotor.class, "ehPort1");
         shooter  = getHardwareSafely(hardwareMap, DcMotor.class, "ehPort2");
         shooterFollow = getHardwareSafely(hardwareMap, DcMotor.class, "ehPort3");
-        hopper   = getHardwareSafely(hardwareMap, CRServo.class, "ehServo0");
+        hopper   = getHardwareSafely(hardwareMap, Servo.class, "ehServo0");
         rightPod = intake;
         rearPod  = shooterFollow;
 
@@ -168,6 +164,7 @@ public class IronEaglesHardware implements RobotHardwareInterface {
         hopperSubsystem     = new HopperSubsystem(hopper);
         shooterSubsystem    = new ShooterSubsystem(shooter, shooterFollow);
         ledSubsystem        = new BlinkinLedSubsystem(blinkin);
+        drawbridgeSubsystem = new DrawbridgeSubsystem(drawbridge);
     }
 
     @Override
@@ -192,5 +189,9 @@ public class IronEaglesHardware implements RobotHardwareInterface {
 
     public BlinkinLedSubsystem getLed() {
         return ledSubsystem;
+    }
+
+    public DrawbridgeSubsystem getDrawbridge() {
+        return drawbridgeSubsystem;
     }
 }

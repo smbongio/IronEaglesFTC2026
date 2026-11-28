@@ -1,13 +1,14 @@
 package org.firstinspires.ftc.teamcode.config;
 
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+
 /**
  * Field-tunable values. Flip a motor direction here instead of hunting through
  * OpMode and subsystem classes.
  *
  * Each *_DIR is +1 or -1. It is multiplied into setPower().
  *
- * Intake is open-loop motor power. Shooter speed is encoder ticks per second
- * (what setVelocity() takes). No RPM conversion.
+ * Intake/shooter are open-loop power. Pose is mecanum drive encoders + Control Hub IMU.
  *
  * Gamepad map is {@link #GAMEPAD_CONTROLS}.
  */
@@ -20,18 +21,19 @@ public final class TunableValues {
                     + "  X                alliance BLUE\n"
                     + "  Y                use start pose instead of Auto's final pose\n"
                     + "Gamepad 1 (Driver):\n"
-                    + "  Left stick       field-centric X/Y\n"
+                    + "  Left stick       robot-centric X/Y (up = forward)\n"
                     + "  Right stick X    yaw\n"
                     + "  Back             restore TeleOp start heading (Auto's park heading)\n"
                     + "Gamepad 2 (Operator):\n"
-                    + "  RT               hold: shooter forward at target ticks/s\n"
-                    + "  RB               hold: shooter reverse at target ticks/s\n"
-                    + "  D-pad up         tap: shooter target += 50 ticks/s\n"
-                    + "  D-pad down       tap: shooter target -= 50 ticks/s\n"
+                    + "  RT               hold: shooter forward at power\n"
+                    + "  RB               hold: shooter reverse at power\n"
+                    + "  D-pad up         tap: shooter power += 5%\n"
+                    + "  D-pad down       tap: shooter power -= 5%\n"
                     + "  LT               hold: intake forward\n"
                     + "  LB               hold: intake reverse\n"
-                    + "  X                hold: hopper forward\n"
-                    + "  Y                hold: hopper reverse";
+                    + "  X                hold: hopper to feed (180° from home); release returns home\n"
+                    + "  Y                hold: hopper to reverse feed; release returns home\n"
+                    + "  Right stick Y    drawbridge: up raises (1), down lowers (0)";
 
     public static int FRONT_LEFT_DIR = 1;
     public static int FRONT_RIGHT_DIR = -1;
@@ -39,71 +41,39 @@ public final class TunableValues {
     public static int BACK_RIGHT_DIR = -1;
 
     public static int INTAKE_DIR = 1;
-    // Hopper is now a continuous-mode Smart Servo. -1 was set for the old Core Hex motor;
-    // flip it if X runs the hopper backwards.
-    public static int HOPPER_DIR = -1;
     public static int SHOOTER_DIR = 1;
     // Shooter follower on ehPort3 gets ehPort2's power times this. ehPort3 can't be set to
     // REVERSE in software (that would flip the rear pod's encoder), so flip this instead.
     // Check at low speed first: if the two motors fight, the flywheel barely turns and hums.
-    public static int SHOOTER_FOLLOW_DIR = 1;
+    public static int SHOOTER_FOLLOW_DIR = -1;
 
     // Intake has no encoder. Fraction of full motor power while LT/LB is held.
-    public static double INTAKE_POWER = 0.50;
+    public static double INTAKE_POWER = 0.75;
 
-    // Shooter speed held while RT/RB is held, measured by the shooter motor's own encoder
-    // on ehPort2. Gamepad 2 D-pad up/down steps it by SHOOTER_TPS_STEP, within 0..SHOOTER_MAX_TPS.
-    public static double SHOOTER_TARGET_TPS = 1000.0;
-    public static double SHOOTER_TPS_STEP = 50.0;
-    public static double SHOOTER_MAX_TPS = 3000.0;
-    // Speed loop (runs in our code so both shooter motors get the same power):
-    // power = KF * target + KP * (target - measured), in ticks/s.
-    // Tune KF first with the flywheel empty: if "now" settles below "set", raise KF.
-    // 1/2800 assumes a 6000 rpm motor with 28 ticks/rev. Then raise KP for faster recovery
-    // after a shot; lower it if the speed oscillates.
-    public static double SHOOTER_KF = 1.0 / 2800.0;
-    public static double SHOOTER_KP = 0.0005;
-    public static double HOPPER_MANUAL_POWER = 0.6;
+    // Open-loop shooter power while RT/RB is held. ~0.50 ≈ former 1300 ticks/s feedforward.
+    // Gamepad 2 D-pad up/down steps by SHOOTER_POWER_STEP, clipped to 0..1.
+    public static double SHOOTER_POWER = 0.50;
+    public static double SHOOTER_POWER_STEP = 0.05;
+    public static double SHOOTER_LOG_PERIOD_S = 0.2;
 
-    // Three dead wheels, no IMU (FTCLib HolonomicOdometry).
-    // LEFT = ehPort1 encoder, RIGHT = ehPort0 encoder (both front-to-back).
-    // REAR = ehPort3 encoder, the X wheel (side-to-side). ehPort3's motor jack is the shooter follower.
-    // Set each *_DIR so pushing the robot forward makes LEFT and RIGHT ticks go up,
-    // and pushing it left makes REAR ticks go up.
-    // ehPort0 reads through the intake motor, which is REVERSE (that flips its sign).
-    // Hand push 11/14: LEFT counted down going forward, so it is -1. RIGHT and REAR confirmed.
-    // REAR was +1 while it read through the REVERSE shooter on port 3. The shooter moved to
-    // ehPort2 on 11/16, so ehPort3 is no longer reversed: -1 keeps the same sign. Re-check by hand.
-    public static int ODO_LEFT_DIR = -1;
-    public static int ODO_RIGHT_DIR = -1;
-    public static int ODO_REAR_DIR = -1;
+    // Hopper is a REV Smart Servo in angular mode (not continuous). Positions are fixed:
+    // home/start = 0.5, feed (X held) = 1.0, reverse (Y held) = 0.0. Release returns to 0.5.
+    // Program the servo to angular mode with the SRS tool if it was left continuous.
+    public static double HOPPER_HOME_POS = 0.5;
+    public static double HOPPER_FEED_POS = 1.0;
+    public static double HOPPER_FEED_REVERSE_POS = 0.0;
 
-    // REV Through Bore (quadrature 8192 ticks/rev) on 3.5 in diameter pod wheels (confirmed 11/14).
-    // 8192 / (pi * 3.5 * 25.4) = 29.33. Push a known distance on carpet to refine.
-    public static double ODO_TICKS_PER_MM = 8192.0 / (Math.PI * 3.5 * 25.4);
+    // Drawbridge on chServo4. 1 = up, 0 = down. Operator right stick Y maps to position
+    // while deflected; releasing the stick holds the last position.
+    public static double DRAWBRIDGE_UP_POS = 1.0;
+    public static double DRAWBRIDGE_DOWN_POS = 0.0;
+    public static double DRAWBRIDGE_STICK_DEADZONE = 0.15;
 
-    // Left-to-right distance between the two front-to-back wheels' contact points.
-    // Measured 8.25 in; 8.205 makes the 11/14 10-turn spin read 3600 with the alignment
-    // correction below. Re-tune after changing the alignment values:
-    // spin in place 10 turns, then scale this by (logged degrees / 3600).
-    public static double ODO_TRACK_WIDTH_MM = 8.205 * 25.4;
-    // Rear pod distance in front of the midpoint between the left and right pods
-    // (negative = behind). Re-measured 11/14 with the robot on the floor: 9.0 in behind.
-    // Measure this physically: a spin test can't, because the rear pod reads its distance from
-    // the drivetrain's rotation center, which need not be the pod midpoint.
-    public static double ODO_REAR_POD_X_MM = -9.0 * 25.4;
-
-    // Pod misalignment: how much each pod falsely reads per unit of travel it should ignore.
-    // LEFT/RIGHT: drag the robot sideways along a tape line without turning it, then
-    //   set = (change in LEFT or RIGHT POD TICKS) / (change in REAR POD TICKS).
-    // REAR: drag it straight forward the same way, then
-    //   set = (change in REAR POD TICKS) / (average change in LEFT and RIGHT POD TICKS).
-    // 11/14 10 ft sideways drag: LEFT +2136, RIGHT -531, REAR -88599 ticks (LEFT -0.0241, RIGHT 0.0060).
-    // Only LEFT minus RIGHT affects heading. 11/19 driven board runs (9 sideways strokes, 40-88 in)
-    // fit LEFT - RIGHT = -0.0120 best (-0.0301 over-corrected: ~0.2 deg of false turn per inch).
-    public static double ODO_LEFT_PER_SIDEWAYS = -0.0060;
-    public static double ODO_RIGHT_PER_SIDEWAYS = 0.0060;
-    public static double ODO_REAR_PER_FORWARD = 0.0;
+    // Control Hub IMU mount (from prior working setup): logo toward robot right, USB toward floor.
+    public static RevHubOrientationOnRobot.LogoFacingDirection IMU_LOGO_DIRECTION =
+            RevHubOrientationOnRobot.LogoFacingDirection.RIGHT;
+    public static RevHubOrientationOnRobot.UsbFacingDirection IMU_USB_DIRECTION =
+            RevHubOrientationOnRobot.UsbFacingDirection.DOWN;
 
     // Official FTC field frame (BIOBUZZ square, red alliance audience-left):
     // origin at field center, walls at ±72 in. Stand at the Red Wall looking in:
@@ -133,7 +103,9 @@ public final class TunableValues {
     public static boolean DRIVE_STICK_SQUARED = true;
 
     // Cancels dead-wheel motion on axes the driver is not holding. Held axes pass through.
-    public static boolean DRIVE_ASSIST_ENABLED = true;
+    // Off after 11/21 match: assist was injecting turn while the stick was pure translate,
+    // which felt like flipping between field-centric and robot-centric.
+    public static boolean DRIVE_ASSIST_ENABLED = false;
     public static double DRIVE_ASSIST_MAX_VEL_MM_S = 2000.0;
     public static double DRIVE_ASSIST_MAX_OMEGA_RAD_S = 3.0;
     public static double DRIVE_ASSIST_TRANSLATION_P = 0.25;
@@ -147,27 +119,39 @@ public final class TunableValues {
 
     // ---------------- Autonomous (red numbers; blue is rotated, see Alliance) ----------------
     // Cell up: start on the audience wall facing the up cell. Cell down: start on the far wall,
-    // wait for the partner to tip the hive. Both: back 12 in toward the cell, shoot, park.
+    // wait for the partner to tip the hive. Both: back toward the cell, shoot, park.
     public static double AUTO_LENGTH_S = 30.0;
-    public static double AUTO_MOVE_TO_CELL_IN = 12.0;
+    // 6 in (was 12): full foot put shots into the bottom of the cell.
+    public static double AUTO_MOVE_TO_CELL_IN = 6.0;
     public static double AUTO_CELL_DOWN_WAIT_S = 10.0;
-    public static double AUTO_SPINUP_S = 2.0;
-    public static int AUTO_HOPPER_TURNS = 2;
-    public static double AUTO_HOPPER_POWER = 0.6;
-    // Time one 180° hopper turn at AUTO_HOPPER_POWER and put it here (no encoder on the servo).
-    public static long AUTO_HOPPER_HALF_TURN_MS = 700;
-    public static long AUTO_HOPPER_PAUSE_MS = 300;
-    // The hopper is loaded horizontal and should rest vertical. Right after Play, Auto turns it
-    // this long at AUTO_HOPPER_POWER (a 90° turn; time it like the half turn). DIR -1 turns it
-    // the other way if the forward quarter turn would feed a ball.
-    public static long AUTO_HOPPER_QUARTER_TURN_MS = 350;
-    public static int AUTO_HOPPER_QUARTER_TURN_DIR = 1;
+
+    // Blind Auto motion: drive-motor encoders for distance (not dead-wheel pods). Power is
+    // open-loop; stop when mean |Δtick| reaches the target. IPS/DPS are safety timeouts only.
+    // Ticks/inch: goBILDA-ish 96 mm wheel / ~538 ticks/rev ≈ 45; re-measure on the floor.
+    // Strafe usually needs a slightly higher ticks/inch (rollers slip more).
+    public static double DRIVE_TICKS_PER_INCH = 45.0;
+    public static double DRIVE_STRAFE_TICKS_PER_INCH = 52.0;
+    public static double DRIVE_TICKS_PER_DEG = 25.0;
+    public static double AUTO_BLIND_DRIVE_POWER = 0.35;
+    public static double AUTO_BLIND_FORWARD_IPS = 11.0;
+    public static double AUTO_BLIND_STRAFE_IPS = 9.0;
+    public static double AUTO_BLIND_TURN_POWER = 0.25;
+    public static double AUTO_BLIND_TURN_DPS = 24.0;
+    // Give encoder moves this much longer than the IPS estimate before aborting.
+    public static double AUTO_BLIND_TIMEOUT_FACTOR = 2.0;
+    // Auto waits until the flywheel is at speed, or this timeout, before feeding.
+    public static double AUTO_SPINUP_S = 3.0;
+    // Hold the hopper at the feed position (1.0) this long, then return to upright (0.5).
+    public static double AUTO_HOPPER_FEED_S = 2.0;
+    // Brief wait after commanding home so the servo can reach 0.5 before we drive away.
+    public static double AUTO_HOPPER_HOME_S = 0.5;
 
     // Red loading zone (park): tile A5 on the red wall, 23 in wide x 11 in deep.
-    // We park with the robot center on the zone edge nearest the wall we started on (half in),
-    // which leaves the other half of the zone to the partner.
+    // We park on the zone edge nearest the wall we started on, then inset this many inches
+    // toward the zone center so a short odometry miss still leaves us inside the box.
     public static double LOADING_ZONE_AUDIENCE_EDGE_X_IN = -24.5;
     public static double LOADING_ZONE_FAR_EDGE_X_IN = -47.5;
+    public static double AUTO_PARK_INSET_IN = 3.0;
     // Y the robot drives along to the zone; keeps the robot clear of the hive frame.
     public static double AUTO_PARK_LANE_Y_IN = -40.0;
     // Drive to this far short of the red wall, then push into it to square up.
@@ -177,24 +161,13 @@ public final class TunableValues {
     // Robot center X within this of the zone edge counts as parked (still >= 5 in inside).
     public static double AUTO_PARK_TOL_IN = 4.0;
 
-    // Drive-to-pose: power per inch / per degree of error, clipped to the max.
-    public static double AUTO_DRIVE_P = 0.05;
-    public static double AUTO_DRIVE_MAX_POWER = 0.6;
-    public static double AUTO_DRIVE_MIN_POWER = 0.10;
-    public static double AUTO_TURN_P = 0.015;
-    public static double AUTO_TURN_MAX_POWER = 0.4;
-    public static double AUTO_POS_TOL_IN = 1.0;
-    public static double AUTO_WAYPOINT_TOL_IN = 3.0;
-    public static double AUTO_HEADING_TOL_DEG = 2.0;
-    public static double AUTO_MOVE_TIMEOUT_S = 5.0;
     // Stop moving this long before Autonomous ends.
     public static double AUTO_END_MARGIN_S = 1.0;
 
     // Park check with the camera. Only X is taken from the camera (the wall touch already
-    // fixed Y and heading).
+    // fixed Y and heading). No odometry disagreement gate — pods are not trusted for park.
     public static long AUTO_VISION_WINDOW_MS = 1500;
     public static int AUTO_VISION_MIN_FRAMES = 3;
-    public static double AUTO_VISION_MAX_CORRECTION_IN = 12.0;
     public static int AUTO_VISION_MAX_TRIES = 3;
 
     // Camera position fixes in Auto and TeleOp: at most one per interval, using the median of

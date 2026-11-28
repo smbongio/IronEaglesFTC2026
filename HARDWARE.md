@@ -28,34 +28,22 @@ Config names are the hub port (`chPort0` = Control Hub motor port 0, `ehServo0` 
 |---|---|---|
 | `ehPort0` | Intake. Open-loop power (`INTAKE_POWER`, default 50%). | **RIGHT** odometry pod |
 | `ehPort1` | No motor | **LEFT** odometry pod |
-| `ehPort2` | Shooter (leader). Speed control at `SHOOTER_TARGET_TPS` (default 1000 ticks/s, d-pad ±50), run in our code (`SHOOTER_KF`, `SHOOTER_KP`). | Shooter motor's own encoder |
+| `ehPort2` | Shooter (leader). Open-loop power (`SHOOTER_POWER`, default 50%, d-pad ±5%). | Shooter motor's own encoder (diagnostic ticks/s only) |
 | `ehPort3` | Shooter follower. Every loop it gets `ehPort2`'s power × `SHOOTER_FOLLOW_DIR`. | **REAR** odometry pod (the X wheel, side-to-side) |
 
 Motor directions (`*_DIR`, +1 or −1) live in `TunableValues.java`.
 
-Heading and field X/Y come from **three dead wheels only** (FTCLib `HolonomicOdometry`). No IMU, no OctoQuad.
+Heading and field X/Y come from **mecanum drive-motor encoders + Control Hub IMU** (`MecanumImuOdometry`). Dead-wheel pods are still plugged in on EH ports but are **not** used for pose. Hub mount: logo RIGHT, USB DOWN (`IMU_LOGO_DIRECTION` / `IMU_USB_DIRECTION`). Scale: `DRIVE_TICKS_PER_INCH`, `DRIVE_STRAFE_TICKS_PER_INCH`.
 
 ## Servos and other devices
 
 | Config name | Plug | Hardware |
 |---|---|---|
 | `chServo0` | Control Hub servo / PWM port 0 | REV Blinkin LED Driver. The LED strip plugs into the Blinkin, not a hub port. |
-| `ehServo0` | Expansion Hub servo / PWM port 0 | Hopper: REV Smart Servo, **continuous mode** (program with the REV SRS Programmer). Open-loop speed, no position feedback. |
-| `camera` | Control Hub USB | Webcam serial **`BHI260AP`**. Logs have shown USB permission declined / not streaming. |
-
-## Dead-wheel encoders
-
-Hub motor-port encoder jacks. A pod shares its port's config name with whatever motor is on that port.
-
-| Pod | Config name | Java name | Wheel |
-|---|---|---|---|
-| **LEFT** | `ehPort1` | `leftPod` | Front-to-back, left side |
-| **RIGHT** | `ehPort0` | `rightPod` (same device as `intake`) | Front-to-back, right side |
-| **REAR** (X wheel) | `ehPort3` | `rearPod` (same device as `shooterFollow`) | Side-to-side, rear |
-
-Heading = (RIGHT − LEFT) / `ODO_TRACK_WIDTH_MM`, counter-clockwise positive. Pod wheels are **3.5 in** diameter with 8192 ticks/rev, so scale is **29.33** ticks/mm (`ODO_TICKS_PER_MM`). Measured: LEFT and RIGHT are **8.25 in** apart; `ODO_TRACK_WIDTH_MM` is spin-tuned to 8.205 in. REAR is **9.0 in** behind the midpoint between them (`ODO_REAR_POD_X_MM` = −9.0 in, re-measured on the floor 11/14). Pod misalignment is corrected in software from a 10 ft sideways drag (`ODO_LEFT_PER_SIDEWAYS`, `ODO_RIGHT_PER_SIDEWAYS`, `ODO_REAR_PER_FORWARD`).
-
-In code and on the Driver Hub, X and Y mean **field** coordinates (+X audience, +Y blue); the team's "X wheel" is the REAR pod. Driver Hub shows `FIELD X IN`, `FIELD Y IN`, and `LEFT` / `RIGHT` / `REAR POD TICKS`. The log line is `[ODO] PODS LEFT= RIGHT= REAR= FIELD X= Y=`.
+| `chServo4` | Control Hub servo / PWM port 4 | Drawbridge servo. Position **1 = up**, **0 = down**. |
+| `ehServo0` | Expansion Hub servo / PWM port 0 | Hopper: REV Smart Servo in **angular (position) mode** (program with the REV SRS Programmer if it was left in continuous). Home = 0.5; feed = 1.0 / reverse = 0.0. |
+| `imu` | Control Hub embedded | BHI260AP (`ControlHubImuBHI260AP`). Do not rename. |
+| `camera` | Control Hub USB | Webcam serial **`D8EE2F6F`** (Logitech C920). Logs have shown USB permission declined / not streaming. |
 
 ## Not in the robot config
 
@@ -66,8 +54,7 @@ These exist on the robot or at the field, but there is no hub port to list:
 - Exact drive / intake / shooter motor part numbers
 - Which Control Hub USB jack the webcam uses
 - OctoQuad (removed)
-- IMU (not used; the Control Hub's built-in IMU is no longer in the config)
 
 ## Runtime check
 
-Hardware-map dump should show **8 motors (`chPort0`–`chPort3`, `ehPort0`–`ehPort3`), 0 servos, 1 CRServo (`ehServo0`), 1 webcam, 1 Blinkin (`chServo0`)**.
+Hardware-map dump should show **8 motors (`chPort0`–`chPort3`, `ehPort0`–`ehPort3`), 2 servos (`ehServo0`, `chServo4`), 1 IMU (`imu`), 1 webcam, 1 Blinkin (`chServo0`)**.

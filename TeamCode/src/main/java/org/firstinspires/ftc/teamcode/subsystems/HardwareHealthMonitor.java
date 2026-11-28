@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.subsystems;
+﻿package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Polls hubs, motors, dead-wheel encoders, and camera. Errors are shown
+ * Polls hubs, motors, mecanum+IMU odometry, and camera. Errors are shown
  * only on the TeleOp ERROR telemetry line, never as a Driver Station global warning.
  * Once an error is seen it stays on the line and in the log even if it clears.
  */
@@ -24,13 +24,13 @@ public class HardwareHealthMonitor {
 
     private final HardwareMap hardwareMap;
     private final IronEaglesHardware robot;
-    private final DeadWheelOdometry odometry;
+    private final MecanumImuOdometry odometry;
     private final AprilTagVision vision;
     private final HubPowerMonitor power;
     private final Set<String> stickyErrors = new LinkedHashSet<>();
 
     public HardwareHealthMonitor(HardwareMap hardwareMap, IronEaglesHardware robot,
-                                 DeadWheelOdometry odometry, AprilTagVision vision) {
+                                 MecanumImuOdometry odometry, AprilTagVision vision) {
         this.hardwareMap = hardwareMap;
         this.robot = robot;
         this.odometry = odometry;
