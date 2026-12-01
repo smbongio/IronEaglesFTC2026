@@ -9,9 +9,14 @@ import org.firstinspires.ftc.teamcode.config.TunableValues;
 import org.firstinspires.ftc.teamcode.interfaces.ShooterInterface;
 
 /**
- * Two-motor shooter, open-loop percent power (no velocity PID / no ramp).
- * Every {@link #update()} the follower on ehPort3 gets the leader's applied power
+ * Two-motor shooter. ehPort2 is the leader: a software velocity loop holds
+ * {@link TunableValues#SHOOTER_TARGET_TPS} from its own encoder. Every {@link #update()}
+ * the follower on ehPort3 gets the leader's applied power
  * (times {@link TunableValues#SHOOTER_FOLLOW_DIR}).
+ *
+ * The loop runs here (RUN_WITHOUT_ENCODER + setPower), not hub RUN_USING_ENCODER, because
+ * in hub velocity mode {@code getPower()} reports the target fraction, not the power
+ * actually applied — so the follower could not match.
  *
  * ehPort3's encoder is the rear odometry pod: never reset it or change its direction.
  */
@@ -20,10 +25,10 @@ public class ShooterSubsystem implements ShooterInterface {
     private final DcMotorEx leader;
     private final DcMotor follower;
     private final ElapsedTime logTimer = new ElapsedTime();
-    private final ElapsedTime runTimer = new ElapsedTime();
     private String lastCommand = "init";
-    /** +1 / -1 while running; 0 when stopped. */
-    private double commandedSign = 0.0;
+    /** Signed ticks/s target while running; 0 when stopped. */
+    private double commandedTps = 0.0;
+    private double lastLoopPower = 0.0;
     private boolean wasLogging;
 
     public ShooterSubsystem(DcMotor leaderMotor, DcMotor followerMotor) {
@@ -43,7 +48,7 @@ public class ShooterSubsystem implements ShooterInterface {
         }
     }
 
-    /** {@code speed} is +1 forward or -1 reverse at {@link TunableValues#SHOOTER_POWER}. */
+    /** {@code speed} is +1 forward or -1 reverse at {@link TunableValues#SHOOTER_TARGET_TPS}. */
     @Override
     public void runShooter(double speed) {
         lastCommand = "run";
@@ -51,10 +56,7 @@ public class ShooterSubsystem implements ShooterInterface {
         if (sign == 0.0 && speed != 0.0) {
             sign = speed > 0.0 ? 1.0 : -1.0;
         }
-        if (commandedSign == 0.0 && sign != 0.0) {
-            runTimer.reset();
-        }
-        commandedSign = sign;
+        commandedTps = sign * TunableValues.SHOOTER_TARGET_TPS;
     }
 
     /** Same as {@link #runShooter} using the sign of {@code power}. */
@@ -66,7 +68,8 @@ public class ShooterSubsystem implements ShooterInterface {
     @Override
     public void stop() {
         lastCommand = "stop";
-        commandedSign = 0.0;
+        commandedTps = 0.0;
+        lastLoopPower = 0.0;
     }
 
     @Override
@@ -75,12 +78,16 @@ public class ShooterSubsystem implements ShooterInterface {
             return;
         }
         double power = 0.0;
-        if (commandedSign != 0.0) {
-            // Open-loop: full commanded power immediately, no ramp / no velocity loop.
-            power = commandedSign * Range.clip(TunableValues.SHOOTER_POWER, 0.0, 1.0);
+        if (commandedTps != 0.0) {
+            double error = commandedTps - getMeasuredTps();
+            power = Range.clip(
+                    TunableValues.SHOOTER_KF * commandedTps + TunableValues.SHOOTER_KP * error,
+                    -1.0, 1.0);
         }
+        lastLoopPower = power;
         leader.setPower(power * TunableValues.SHOOTER_DIR);
         if (follower != null) {
+            // Copy the power the hub actually applied to the leader.
             follower.setPower(leader.getPower() * TunableValues.SHOOTER_FOLLOW_DIR);
         }
         logDiagnostics();
@@ -88,16 +95,21 @@ public class ShooterSubsystem implements ShooterInterface {
 
     @Override
     public boolean isRunning() {
-        return leader != null && commandedSign != 0.0;
+        return leader != null && commandedTps != 0.0;
     }
 
     /**
-     * Open-loop has no ticks/s target; "at speed" means power has been applied long enough
-     * for the flywheel to settle ({@link TunableValues#SHOOTER_SPINUP_SETTLE_S}).
+     * True when measured ticks/s is within {@link TunableValues#SHOOTER_AT_SPEED_FRAC}
+     * of the commanded target.
      */
     @Override
     public boolean isAtSpeed() {
-        return isRunning() && runTimer.seconds() >= TunableValues.SHOOTER_SPINUP_SETTLE_S;
+        if (!isRunning()) {
+            return false;
+        }
+        double target = Math.abs(commandedTps);
+        return target > 0.0
+                && Math.abs(getMeasuredTps()) >= target * TunableValues.SHOOTER_AT_SPEED_FRAC;
     }
 
     @Override
@@ -107,12 +119,12 @@ public class ShooterSubsystem implements ShooterInterface {
 
     @Override
     public double getCommandedPower() {
-        return commandedSign * TunableValues.SHOOTER_POWER;
+        return lastLoopPower;
     }
 
     @Override
     public double getTargetTps() {
-        return 0.0;
+        return commandedTps;
     }
 
     @Override
@@ -125,21 +137,22 @@ public class ShooterSubsystem implements ShooterInterface {
         if (leader == null) {
             return lastCommand + " motor=NULL";
         }
-        return String.format("%s power=%.0f%% now=%.0f ticks/s%s",
-                lastCommand, Math.abs(getCommandedPower()) * 100.0, getMeasuredTps(),
+        return String.format("%s set=%.0f now=%.0f ticks/s power=%.0f%%%s",
+                lastCommand, commandedTps, getMeasuredTps(),
+                Math.abs(getAppliedPower()) * 100.0,
                 isAtSpeed() ? " READY" : "");
     }
 
     private void logDiagnostics() {
-        if (commandedSign == 0.0) {
+        if (commandedTps == 0.0) {
             wasLogging = false;
             return;
         }
         if (wasLogging && logTimer.seconds() < TunableValues.SHOOTER_LOG_PERIOD_S) {
             return;
         }
-        RobotLog.i("[FLYWHEEL] power=%.0f%% now=%.0f ticks/s%s",
-                Math.abs(getAppliedPower()) * 100.0, getMeasuredTps(),
+        RobotLog.i("[FLYWHEEL] set=%.0f now=%.0f ticks/s power=%.0f%%%s",
+                commandedTps, getMeasuredTps(), Math.abs(getAppliedPower()) * 100.0,
                 isAtSpeed() ? " READY" : "");
         logTimer.reset();
         wasLogging = true;

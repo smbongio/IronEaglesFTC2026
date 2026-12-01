@@ -184,8 +184,8 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
 
     private void logShooterStart(String direction) {
         if (!wasFlywheelRunning) {
-            RobotLog.i("[FLYWHEEL] Manual %s at %.0f%% power.",
-                    direction, TunableValues.SHOOTER_POWER * 100.0);
+            RobotLog.i("[FLYWHEEL] Manual %s at %.0f ticks/s.",
+                    direction, TunableValues.SHOOTER_TARGET_TPS);
             wasFlywheelRunning = true;
         }
     }
@@ -193,17 +193,17 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
     private void updateHopper() {
         if (gamepad2.x) {
             if (!wasHopperRunning) {
-                RobotLog.i("[HOPPER] X held -> feed pos %.2f (power=%.0f%% now=%.0f)",
+                RobotLog.i("[HOPPER] X held -> feed pos %.2f (set=%.0f now=%.0f)",
                         TunableValues.HOPPER_FEED_POS,
-                        TunableValues.SHOOTER_POWER * 100.0, robot.getShooter().getMeasuredTps());
+                        robot.getShooter().getTargetTps(), robot.getShooter().getMeasuredTps());
                 wasHopperRunning = true;
             }
             robot.getHopper().goFeed();
         } else if (gamepad2.y) {
             if (!wasHopperRunning) {
-                RobotLog.i("[HOPPER] Y held -> reverse feed pos %.2f (power=%.0f%% now=%.0f)",
+                RobotLog.i("[HOPPER] Y held -> reverse feed pos %.2f (set=%.0f now=%.0f)",
                         TunableValues.HOPPER_FEED_REVERSE_POS,
-                        TunableValues.SHOOTER_POWER * 100.0, robot.getShooter().getMeasuredTps());
+                        robot.getShooter().getTargetTps(), robot.getShooter().getMeasuredTps());
                 wasHopperRunning = true;
             }
             robot.getHopper().goFeedReverse();
@@ -228,18 +228,17 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
 
     private void updateSpeedTargets() {
         if (gamepad2.dpad_up && !wasGp2DpadUp) {
-            bumpShooterPower(TunableValues.SHOOTER_POWER_STEP);
+            bumpShooterTarget(TunableValues.SHOOTER_TPS_STEP);
         } else if (gamepad2.dpad_down && !wasGp2DpadDown) {
-            bumpShooterPower(-TunableValues.SHOOTER_POWER_STEP);
+            bumpShooterTarget(-TunableValues.SHOOTER_TPS_STEP);
         }
         wasGp2DpadUp = gamepad2.dpad_up;
         wasGp2DpadDown = gamepad2.dpad_down;
     }
 
-    private static void bumpShooterPower(double delta) {
-        TunableValues.SHOOTER_POWER = Math.max(0.0,
-                Math.min(1.0, TunableValues.SHOOTER_POWER + delta));
-        RobotLog.i("[SHOOTER POWER] %.0f%%", TunableValues.SHOOTER_POWER * 100.0);
+    private static void bumpShooterTarget(double delta) {
+        TunableValues.SHOOTER_TARGET_TPS = Math.max(0.0, TunableValues.SHOOTER_TARGET_TPS + delta);
+        RobotLog.i("[SHOOTER TARGET] %.0f ticks/s", TunableValues.SHOOTER_TARGET_TPS);
     }
 
     private void chooseAlliance(Alliance chosen) {
@@ -309,9 +308,12 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
                 robot.getHopper().getCommandedPosition());
         telemetry.addData("DRAWBRIDGE POS", "%.2f (1 up / 0 down)",
                 robot.getDrawbridge().getCommandedPosition());
-        telemetry.addData("SHOOTER", "%.0f%% power / %.0f ticks/s %s",
-                Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
+        telemetry.addData("SHOOTER", "set=%.0f now=%.0f power=%.0f%% %s",
+                robot.getShooter().isRunning()
+                        ? robot.getShooter().getTargetTps()
+                        : TunableValues.SHOOTER_TARGET_TPS,
                 robot.getShooter().getMeasuredTps(),
+                Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
                 robot.getShooter().isRunning()
                         ? (robot.getShooter().isAtSpeed() ? "READY" : "SPINNING_UP")
                         : "OFF");

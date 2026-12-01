@@ -8,7 +8,8 @@ import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
  *
  * Each *_DIR is +1 or -1. It is multiplied into setPower().
  *
- * Intake/shooter are open-loop power. Pose is mecanum drive encoders + Control Hub IMU.
+ * Intake is open-loop power. Shooter holds ticks/s on the leader encoder; follower
+ * copies leader power. Pose is mecanum drive encoders + Control Hub IMU.
  *
  * Gamepad map is {@link #GAMEPAD_CONTROLS}.
  */
@@ -25,10 +26,10 @@ public final class TunableValues {
                     + "  Right stick X    yaw\n"
                     + "  Back             restore TeleOp start heading (Auto's park heading)\n"
                     + "Gamepad 2 (Operator):\n"
-                    + "  RT               hold: shooter forward at set power\n"
-                    + "  RB               hold: shooter reverse at set power\n"
-                    + "  D-pad up         tap: shooter power += 5%\n"
-                    + "  D-pad down       tap: shooter power -= 5%\n"
+                    + "  RT               hold: shooter forward at target ticks/s\n"
+                    + "  RB               hold: shooter reverse at target ticks/s\n"
+                    + "  D-pad up         tap: shooter target += 50 ticks/s\n"
+                    + "  D-pad down       tap: shooter target -= 50 ticks/s\n"
                     + "  LT               hold: intake forward\n"
                     + "  LB               hold: intake reverse\n"
                     + "  X                hold: hopper to feed; release returns home\n"
@@ -50,13 +51,15 @@ public final class TunableValues {
     // Intake has no encoder. Fraction of full motor power while LT/LB is held.
     public static double INTAKE_POWER = 0.75;
 
-    // Shooter open-loop percent power while RT/RB is held (no velocity PID, no ramp).
-    // D-pad steps by SHOOTER_POWER_STEP, clipped to 0..1. Encoder ticks/s are telemetry only.
-    // Auto: isAtSpeed after SHOOTER_SPINUP_SETTLE_S of continuous run; then dwell before feed.
-    public static double SHOOTER_POWER = 0.80;
-    public static double SHOOTER_POWER_STEP = 0.05;
-    public static double SHOOTER_SPINUP_SETTLE_S = 1.5;
-    public static double SHOOTER_AT_SPEED_DWELL_S = 0.5;
+    // Shooter: software velocity loop on ehPort2 (ticks/s). Follower copies leader power.
+    // KF ≈ 1/1770 from field retune (KF=1/2800 starved around ~55% / ~960 ticks/s).
+    // D-pad steps SHOOTER_TARGET_TPS by SHOOTER_TPS_STEP.
+    public static double SHOOTER_TARGET_TPS = 1200.0;
+    public static double SHOOTER_TPS_STEP = 50.0;
+    public static double SHOOTER_KF = 1.0 / 1770.0;
+    public static double SHOOTER_KP = 0.001;
+    // isAtSpeed when |measured| >= |target| * this fraction.
+    public static double SHOOTER_AT_SPEED_FRAC = 0.90;
     public static double SHOOTER_LOG_PERIOD_S = 0.2;
 
     // Hopper is a REV Smart Servo in angular mode (not continuous). Positions are fixed:
@@ -143,9 +146,9 @@ public final class TunableValues {
     public static double AUTO_BLIND_TURN_DPS = 24.0;
     // Give encoder moves this much longer than the IPS estimate before aborting.
     public static double AUTO_BLIND_TIMEOUT_FACTOR = 2.0;
-    // Auto shoot uses this open-loop power (TeleOp keeps SHOOTER_POWER).
-    public static double AUTO_SHOOTER_POWER = 1.0;
-    // Auto: hold open-loop shooter this long after commanding power, then feed.
+    // Auto shoot uses this ticks/s target (TeleOp keeps SHOOTER_TARGET_TPS).
+    public static double AUTO_SHOOTER_TARGET_TPS = 1500.0;
+    // Auto: hold shooter this long after commanding velocity, then feed.
     public static double AUTO_SPINUP_S = 5.0;
     // Hold the hopper at feed this long in Auto, then return home.
     public static double AUTO_HOPPER_FEED_S = 2.0;

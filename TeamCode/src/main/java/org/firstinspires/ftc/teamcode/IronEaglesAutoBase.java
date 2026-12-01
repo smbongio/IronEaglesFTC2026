@@ -21,7 +21,7 @@ import java.util.List;
  * <ol>
  *   <li>Blind timed reverse toward our cell (shooter/camera on the back).</li>
  *   <li>Cell down only: wait for the partner to tip the hive.</li>
- *   <li>Spin the shooter open-loop, feed hopper, stop the shooter.</li>
+ *   <li>Spin the shooter to Auto ticks/s target, feed hopper, stop the shooter.</li>
  *   <li>Park with forward/back and in-place turns only (no strafe — mecanum slip).
  *       Distance from drive-motor encoders; heading steps are planned angles.</li>
  *   <li>Camera check: if our cell's tags are seen, turn–drive–turn to correct X and re-square.</li>
@@ -145,14 +145,14 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
     }
 
     private void shoot() {
-        // Use Auto-only power so TeleOp's SHOOTER_POWER default stays unchanged.
-        double teleOpPower = TunableValues.SHOOTER_POWER;
-        TunableValues.SHOOTER_POWER = TunableValues.AUTO_SHOOTER_POWER;
+        // Use Auto-only ticks/s so TeleOp's SHOOTER_TARGET_TPS default stays unchanged.
+        double teleOpTarget = TunableValues.SHOOTER_TARGET_TPS;
+        TunableValues.SHOOTER_TARGET_TPS = TunableValues.AUTO_SHOOTER_TARGET_TPS;
         try {
             setStep("SPIN UP");
             robot.getShooter().runShooter(1.0);
-            RobotLog.i("[AUTO] Shooter commanded %.0f%%; waiting %.2f s before feed",
-                    TunableValues.SHOOTER_POWER * 100.0, TunableValues.AUTO_SPINUP_S);
+            RobotLog.i("[AUTO] Shooter commanded %.0f ticks/s; waiting %.2f s before feed",
+                    TunableValues.SHOOTER_TARGET_TPS, TunableValues.AUTO_SPINUP_S);
             ElapsedTime spin = new ElapsedTime();
             while (opModeIsActive()
                     && spin.seconds() < TunableValues.AUTO_SPINUP_S
@@ -172,7 +172,7 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
             robot.getShooter().stop();
             robot.getShooter().update();
         } finally {
-            TunableValues.SHOOTER_POWER = teleOpPower;
+            TunableValues.SHOOTER_TARGET_TPS = teleOpTarget;
         }
     }
 
@@ -442,9 +442,10 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
         telemetry.addData("HEADING DEGREES", "%.1f", odometry.getHeadingDegrees());
         telemetry.addData("PARK PLAN X", "%.1f", side.x(plannedRedParkX));
         telemetry.addData("HOPPER POS", "%.2f", robot.getHopper().getCommandedPosition());
-        telemetry.addData("SHOOTER", "%.0f%% / %.0f ticks/s",
-                Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
-                robot.getShooter().getMeasuredTps());
+        telemetry.addData("SHOOTER", "set=%.0f now=%.0f power=%.0f%%",
+                robot.getShooter().getTargetTps(),
+                robot.getShooter().getMeasuredTps(),
+                Math.abs(robot.getShooter().getAppliedPower()) * 100.0);
         if (detections != null) {
             addCellSeenTelemetry(detections);
         }

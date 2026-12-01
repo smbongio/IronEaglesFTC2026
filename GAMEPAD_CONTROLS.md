@@ -22,16 +22,16 @@ During **INIT** (before pressing start):
 
 | Input | Action |
 |---|---|
-| Right trigger (hold) | Shooter forward at set power |
-| Right bumper (hold) | Shooter reverse at set power |
-| D-pad up (tap) | Shooter power +5% |
-| D-pad down (tap) | Shooter power −5% |
+| Right trigger (hold) | Shooter forward at target ticks/s |
+| Right bumper (hold) | Shooter reverse at target ticks/s |
+| D-pad up (tap) | Shooter target +50 ticks/s |
+| D-pad down (tap) | Shooter target −50 ticks/s |
 | Left trigger (hold) | Intake forward (50% power) |
 | Left bumper (hold) | Intake reverse (50% power) |
 | X (hold) | Hopper to feed position (180° from home); release returns home |
 | Y (hold) | Hopper to reverse feed; release returns home |
 | Right stick up/down | Drawbridge: up raises (1), down lowers (0); release holds position |
 
-The shooter is open-loop at 80% power by default (D-pad ±5%, 0–100%). No velocity PID and no ramp — commanded power is applied immediately. Hopper is manual X/Y only in TeleOp. Auto waits `AUTO_SPINUP_S` (5 s) after commanding power, then feeds. Hub `SHOOTER` shows power and measured ticks/s.
+The shooter holds `SHOOTER_TARGET_TPS` (default 1200) on the leader encoder; the follower copies the leader’s applied power each loop. D-pad steps the target by 50. Hopper is manual X/Y only in TeleOp. Auto uses `AUTO_SHOOTER_TARGET_TPS` (1500), waits `AUTO_SPINUP_S` (5 s), then feeds. Hub `SHOOTER` shows set/now ticks/s and power %.
 
-Defaults live in `TeamCode/.../config/TunableValues.java` (`SHOOTER_POWER`, `SHOOTER_POWER_STEP`, `SHOOTER_SPINUP_SETTLE_S`, `SHOOTER_AT_SPEED_DWELL_S`, `INTAKE_POWER`, `HOPPER_HOME_POS`, `HOPPER_FEED_POS`).
+Defaults live in `TeamCode/.../config/TunableValues.java` (`SHOOTER_TARGET_TPS`, `SHOOTER_TPS_STEP`, `SHOOTER_KF`, `SHOOTER_KP`, `AUTO_SHOOTER_TARGET_TPS`, `INTAKE_POWER`, `HOPPER_HOME_POS`, `HOPPER_FEED_POS`).
