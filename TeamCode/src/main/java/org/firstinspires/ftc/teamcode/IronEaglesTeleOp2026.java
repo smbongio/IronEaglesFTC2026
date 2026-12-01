@@ -1,4 +1,4 @@
-﻿package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -193,19 +193,17 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
     private void updateHopper() {
         if (gamepad2.x) {
             if (!wasHopperRunning) {
-                RobotLog.i("[HOPPER] X held -> feed pos %.2f (power=%.0f%% now=%.0f ticks/s)",
+                RobotLog.i("[HOPPER] X held -> feed pos %.2f (power=%.0f%% now=%.0f)",
                         TunableValues.HOPPER_FEED_POS,
-                        robot.getShooter().getCommandedPower() * 100.0,
-                        robot.getShooter().getMeasuredTps());
+                        TunableValues.SHOOTER_POWER * 100.0, robot.getShooter().getMeasuredTps());
                 wasHopperRunning = true;
             }
             robot.getHopper().goFeed();
         } else if (gamepad2.y) {
             if (!wasHopperRunning) {
-                RobotLog.i("[HOPPER] Y held -> reverse feed pos %.2f (power=%.0f%% now=%.0f ticks/s)",
+                RobotLog.i("[HOPPER] Y held -> reverse feed pos %.2f (power=%.0f%% now=%.0f)",
                         TunableValues.HOPPER_FEED_REVERSE_POS,
-                        robot.getShooter().getCommandedPower() * 100.0,
-                        robot.getShooter().getMeasuredTps());
+                        TunableValues.SHOOTER_POWER * 100.0, robot.getShooter().getMeasuredTps());
                 wasHopperRunning = true;
             }
             robot.getHopper().goFeedReverse();
@@ -239,7 +237,8 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
     }
 
     private static void bumpShooterPower(double delta) {
-        TunableValues.SHOOTER_POWER = Math.max(0.0, Math.min(1.0, TunableValues.SHOOTER_POWER + delta));
+        TunableValues.SHOOTER_POWER = Math.max(0.0,
+                Math.min(1.0, TunableValues.SHOOTER_POWER + delta));
         RobotLog.i("[SHOOTER POWER] %.0f%%", TunableValues.SHOOTER_POWER * 100.0);
     }
 
@@ -310,10 +309,12 @@ public class IronEaglesTeleOp2026 extends LinearOpMode {
                 robot.getHopper().getCommandedPosition());
         telemetry.addData("DRAWBRIDGE POS", "%.2f (1 up / 0 down)",
                 robot.getDrawbridge().getCommandedPosition());
-        telemetry.addData("SHOOTER", "%.0f%% cmd / %.0f%% applied / %.0f ticks/s",
-                TunableValues.SHOOTER_POWER * 100.0,
+        telemetry.addData("SHOOTER", "%.0f%% power / %.0f ticks/s %s",
                 Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
-                robot.getShooter().getMeasuredTps());
+                robot.getShooter().getMeasuredTps(),
+                robot.getShooter().isRunning()
+                        ? (robot.getShooter().isAtSpeed() ? "READY" : "SPINNING_UP")
+                        : "OFF");
         telemetry.addData("INTAKE POWER", "%.0f%%",
                 Math.abs(robot.getIntake().getAppliedPower()) * 100.0);
         telemetry.addData("BATTERY V", batteryLine());

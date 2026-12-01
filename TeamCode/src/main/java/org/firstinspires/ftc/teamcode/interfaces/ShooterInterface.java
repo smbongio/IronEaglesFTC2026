@@ -5,20 +5,26 @@ package org.firstinspires.ftc.teamcode.interfaces;
  */
 public interface ShooterInterface extends MechanismInterface {
     /**
-     * Runs the shooter open-loop at {@link org.firstinspires.ftc.teamcode.config.TunableValues#SHOOTER_POWER}
-     * (+1 forward, -1 reverse).
+     * Runs the shooter at {@link org.firstinspires.ftc.teamcode.config.TunableValues#SHOOTER_POWER}
+     * (+1 forward, -1 reverse). Open-loop; no ramp.
      */
     void runShooter(double speed);
 
-    /** Applies motor power; call once per loop while the OpMode runs. */
+    /** Applies leader/follower power; call once per loop. */
     void update();
 
     /** Power applied to the shooter motor (and copied to the follower) this loop. */
     double getAppliedPower();
 
-    /** Signed commanded power fraction (0 when stopped). */
+    /** Commanded open-loop power (signed). */
     double getCommandedPower();
 
-    /** Ticks/second the shooter's encoder is reading (diagnostic only). */
+    /** Unused in open-loop mode (always 0). Kept for callers that log set/now. */
+    double getTargetTps();
+
+    /** Ticks/second from the shooter leader encoder (telemetry only). */
     double getMeasuredTps();
+
+    /** True after open-loop power has been applied for the settle time. */
+    boolean isAtSpeed();
 }

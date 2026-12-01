@@ -9,19 +9,20 @@ import org.firstinspires.ftc.teamcode.config.TunableValues;
 import org.firstinspires.ftc.teamcode.interfaces.ShooterInterface;
 
 /**
- * Two-motor shooter, open-loop power. ehPort2 is the leader; every {@link #update()} the
- * follower on ehPort3 gets the leader's power (times {@link TunableValues#SHOOTER_FOLLOW_DIR}).
+ * Two-motor shooter, open-loop percent power (no velocity PID / no ramp).
+ * Every {@link #update()} the follower on ehPort3 gets the leader's applied power
+ * (times {@link TunableValues#SHOOTER_FOLLOW_DIR}).
  *
  * ehPort3's encoder is the rear odometry pod: never reset it or change its direction.
- * Leader encoder is kept only so we can log measured ticks/s for tuning.
  */
 public class ShooterSubsystem implements ShooterInterface {
 
     private final DcMotorEx leader;
     private final DcMotor follower;
     private final ElapsedTime logTimer = new ElapsedTime();
+    private final ElapsedTime runTimer = new ElapsedTime();
     private String lastCommand = "init";
-    /** Signed fraction of {@link TunableValues#SHOOTER_POWER} while running; 0 when stopped. */
+    /** +1 / -1 while running; 0 when stopped. */
     private double commandedSign = 0.0;
     private boolean wasLogging;
 
@@ -42,23 +43,26 @@ public class ShooterSubsystem implements ShooterInterface {
         }
     }
 
-    /** {@code speed} is +1 forward or -1 reverse at the current {@link TunableValues#SHOOTER_POWER}. */
+    /** {@code speed} is +1 forward or -1 reverse at {@link TunableValues#SHOOTER_POWER}. */
     @Override
     public void runShooter(double speed) {
         lastCommand = "run";
-        commandedSign = Math.signum(speed);
-        if (commandedSign == 0.0 && speed != 0.0) {
-            commandedSign = speed > 0.0 ? 1.0 : -1.0;
+        double sign = Math.signum(speed);
+        if (sign == 0.0 && speed != 0.0) {
+            sign = speed > 0.0 ? 1.0 : -1.0;
         }
+        if (commandedSign == 0.0 && sign != 0.0) {
+            runTimer.reset();
+        }
+        commandedSign = sign;
     }
 
-    /** Open-loop: same as {@link #runShooter} using the sign of {@code power}. */
+    /** Same as {@link #runShooter} using the sign of {@code power}. */
     @Override
     public void setPower(double power) {
         runShooter(power);
     }
 
-    /** Zero power on both motors; FLOAT lets the flywheel coast down. */
     @Override
     public void stop() {
         lastCommand = "stop";
@@ -72,7 +76,8 @@ public class ShooterSubsystem implements ShooterInterface {
         }
         double power = 0.0;
         if (commandedSign != 0.0) {
-            power = Range.clip(commandedSign * TunableValues.SHOOTER_POWER, -1.0, 1.0);
+            // Open-loop: full commanded power immediately, no ramp / no velocity loop.
+            power = commandedSign * Range.clip(TunableValues.SHOOTER_POWER, 0.0, 1.0);
         }
         leader.setPower(power * TunableValues.SHOOTER_DIR);
         if (follower != null) {
@@ -86,6 +91,15 @@ public class ShooterSubsystem implements ShooterInterface {
         return leader != null && commandedSign != 0.0;
     }
 
+    /**
+     * Open-loop has no ticks/s target; "at speed" means power has been applied long enough
+     * for the flywheel to settle ({@link TunableValues#SHOOTER_SPINUP_SETTLE_S}).
+     */
+    @Override
+    public boolean isAtSpeed() {
+        return isRunning() && runTimer.seconds() >= TunableValues.SHOOTER_SPINUP_SETTLE_S;
+    }
+
     @Override
     public double getAppliedPower() {
         return leader == null ? 0.0 : leader.getPower();
@@ -94,6 +108,11 @@ public class ShooterSubsystem implements ShooterInterface {
     @Override
     public double getCommandedPower() {
         return commandedSign * TunableValues.SHOOTER_POWER;
+    }
+
+    @Override
+    public double getTargetTps() {
+        return 0.0;
     }
 
     @Override
@@ -106,8 +125,9 @@ public class ShooterSubsystem implements ShooterInterface {
         if (leader == null) {
             return lastCommand + " motor=NULL";
         }
-        return String.format("%s power=%.0f%% measured=%.0f ticks/s",
-                lastCommand, getCommandedPower() * 100.0, getMeasuredTps());
+        return String.format("%s power=%.0f%% now=%.0f ticks/s%s",
+                lastCommand, Math.abs(getCommandedPower()) * 100.0, getMeasuredTps(),
+                isAtSpeed() ? " READY" : "");
     }
 
     private void logDiagnostics() {
@@ -118,8 +138,9 @@ public class ShooterSubsystem implements ShooterInterface {
         if (wasLogging && logTimer.seconds() < TunableValues.SHOOTER_LOG_PERIOD_S) {
             return;
         }
-        RobotLog.i("[FLYWHEEL] power=%.0f%% now=%.0f ticks/s",
-                getCommandedPower() * 100.0, getMeasuredTps());
+        RobotLog.i("[FLYWHEEL] power=%.0f%% now=%.0f ticks/s%s",
+                Math.abs(getAppliedPower()) * 100.0, getMeasuredTps(),
+                isAtSpeed() ? " READY" : "");
         logTimer.reset();
         wasLogging = true;
     }

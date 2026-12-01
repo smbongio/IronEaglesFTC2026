@@ -28,7 +28,7 @@ Config names are the hub port (`chPort0` = Control Hub motor port 0, `ehServo0` 
 |---|---|---|
 | `ehPort0` | Intake. Open-loop power (`INTAKE_POWER`, default 50%). | **RIGHT** odometry pod |
 | `ehPort1` | No motor | **LEFT** odometry pod |
-| `ehPort2` | Shooter (leader). Open-loop power (`SHOOTER_POWER`, default 50%, d-pad ±5%). | Shooter motor's own encoder (diagnostic ticks/s only) |
+| `ehPort2` | Shooter (leader). Open-loop `SHOOTER_POWER` (default 80%, d-pad ±5%). Encoder is telemetry only. | Shooter motor's own encoder |
 | `ehPort3` | Shooter follower. Every loop it gets `ehPort2`'s power × `SHOOTER_FOLLOW_DIR`. | **REAR** odometry pod (the X wheel, side-to-side) |
 
 Motor directions (`*_DIR`, +1 or −1) live in `TunableValues.java`.

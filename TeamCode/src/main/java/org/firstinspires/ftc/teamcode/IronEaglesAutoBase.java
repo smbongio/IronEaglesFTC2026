@@ -1,4 +1,4 @@
-﻿package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -22,15 +22,20 @@ import java.util.List;
  *   <li>Blind timed reverse toward our cell (shooter/camera on the back).</li>
  *   <li>Cell down only: wait for the partner to tip the hive.</li>
  *   <li>Spin the shooter open-loop, feed hopper, stop the shooter.</li>
- *   <li>Turn / drive / strafe to park using drive-motor encoders for distance (not dead
- *       wheels), then push into the wall to square up.</li>
- *   <li>Camera check: if our cell's tags are seen, strafe to correct X and re-square.</li>
+ *   <li>Park with forward/back and in-place turns only (no strafe — mecanum slip).
+ *       Distance from drive-motor encoders; heading steps are planned angles.</li>
+ *   <li>Camera check: if our cell's tags are seen, turn–drive–turn to correct X and re-square.</li>
  * </ol>
- * Pose handoff to TeleOp uses the wall square + camera X (not live dead-wheel pose).
+ * Pose handoff to TeleOp uses mecanum+IMU, snapped by wall square + camera X.
  */
 public abstract class IronEaglesAutoBase extends LinearOpMode {
 
+    /** Intake toward alliance wall (red −Y / blue +Y). */
     private static final double PARK_HEADING_RED_DEG = -90.0;
+    /** Face field +X while rolling along the park lane. */
+    private static final double LANE_HEADING_PLUS_X_RED_DEG = 0.0;
+    /** Face field −X while rolling along the park lane. */
+    private static final double LANE_HEADING_MINUS_X_RED_DEG = 180.0;
 
     protected abstract Alliance alliance();
 
@@ -48,6 +53,8 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
     private String step = "INIT";
     /** Last commanded park X in red inches; used after wall square / camera fix. */
     private double plannedRedParkX;
+    /** Planned red-frame heading for blind turns (not read back from pods). */
+    private double plannedHeadingRedDeg;
 
     @Override
     public void runOpMode() {
@@ -140,11 +147,15 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
     private void shoot() {
         setStep("SPIN UP");
         robot.getShooter().runShooter(1.0);
-        RobotLog.i("[AUTO] Shooter spin-up %.1f s at %.0f%% power",
-                TunableValues.AUTO_SPINUP_S, TunableValues.SHOOTER_POWER * 100.0);
-        waitSeconds(TunableValues.AUTO_SPINUP_S);
-        RobotLog.i("[AUTO] Shooter after spin-up: power=%.0f%% now=%.0f ticks/s",
-                robot.getShooter().getCommandedPower() * 100.0, robot.getShooter().getMeasuredTps());
+        RobotLog.i("[AUTO] Shooter commanded %.0f%%; waiting %.2f s before feed",
+                TunableValues.SHOOTER_POWER * 100.0, TunableValues.AUTO_SPINUP_S);
+        ElapsedTime spin = new ElapsedTime();
+        while (opModeIsActive()
+                && spin.seconds() < TunableValues.AUTO_SPINUP_S
+                && timeLeft() > TunableValues.AUTO_END_MARGIN_S) {
+            updateRobot();
+            writeTelemetry(null);
+        }
 
         setStep("HOPPER FEED");
         robot.getHopper().goFeed();
@@ -159,25 +170,36 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
     }
 
     /**
-     * Blind park from the shoot pose. Distances are planned from start geometry (red inches);
-     * motion is timed power only. At park heading (−90° red / +90° blue): robot +Y is toward
-     * the alliance wall (−Y red), robot +X is toward −X red (audience for cell-up).
+     * Park with forward/back + spins only (no strafe). Plan in red inches/degrees; blue is
+     * the same robot-relative sequence after Alliance maps the start pose.
+     * <ol>
+     *   <li>Turn to park heading (intake toward alliance wall).</li>
+     *   <li>Drive forward to the park-lane Y.</li>
+     *   <li>Turn to face along ±X, drive forward to park X, turn back to park heading.</li>
+     *   <li>Drive forward to the wall and square.</li>
+     * </ol>
      */
     private void park(double redStartHeading, double redShootX, double redParkX) {
-        double power = TunableValues.AUTO_BLIND_DRIVE_POWER;
-        double turnCcw = wrapDegrees(PARK_HEADING_RED_DEG - redStartHeading);
+        plannedHeadingRedDeg = redStartHeading;
 
         setStep("FACE PARK HEADING");
-        blindTurn(turnCcw);
+        faceRedHeading(PARK_HEADING_RED_DEG);
 
         double toLaneIn = Math.abs(TunableValues.AUTO_PARK_LANE_Y_IN - TunableValues.START_POSE_Y_IN);
         setStep("TO PARK LANE");
-        blindDrive(0.0, power, toLaneIn);
+        driveForward(toLaneIn);
 
-        // shootX - parkX > 0 → need field −X → robot +X at park heading.
-        double alongIn = redShootX - redParkX;
+        // Along the lane: face the field ±X we need, roll forward, then face the wall again.
+        double alongIn = Math.abs(redParkX - redShootX);
+        double laneHeading = redParkX >= redShootX
+                ? LANE_HEADING_PLUS_X_RED_DEG
+                : LANE_HEADING_MINUS_X_RED_DEG;
+        setStep("FACE ALONG LANE");
+        faceRedHeading(laneHeading);
         setStep("ALONG PARK LANE");
-        blindDrive(Math.copySign(power, alongIn), 0.0, Math.abs(alongIn));
+        driveForward(alongIn);
+        setStep("FACE PARK HEADING");
+        faceRedHeading(PARK_HEADING_RED_DEG);
 
         approachAndSquare();
     }
@@ -186,7 +208,7 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
         double toWallIn = Math.abs((redWallY() + TunableValues.AUTO_WALL_APPROACH_IN)
                 - TunableValues.AUTO_PARK_LANE_Y_IN);
         setStep("TO LOADING ZONE");
-        blindDrive(0.0, TunableValues.AUTO_BLIND_DRIVE_POWER, toWallIn);
+        driveForward(toWallIn);
         squareOnWall();
     }
 
@@ -244,14 +266,37 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
                 return;
             }
             double errRed = redX - redParkX;
-            RobotLog.i("[AUTO] Camera says X=%.1f, target %.1f (err %.1f red-in): strafe correct",
+            RobotLog.i("[AUTO] Camera says X=%.1f, target %.1f (err %.1f red-in): turn-drive-turn",
                     fieldX, side.x(redParkX), errRed);
-            setStep("CAMERA STRAFE " + attempt);
-            // Same mapping as along-lane: +err (too far +X red) → robot +X.
-            blindDrive(Math.copySign(TunableValues.AUTO_BLIND_DRIVE_POWER, errRed), 0.0, Math.abs(errRed));
+            setStep("CAMERA FIX " + attempt);
+            // Too far +X → face −X and drive; too far −X → face +X and drive. No strafe.
+            double laneHeading = errRed > 0.0
+                    ? LANE_HEADING_MINUS_X_RED_DEG
+                    : LANE_HEADING_PLUS_X_RED_DEG;
+            plannedHeadingRedDeg = PARK_HEADING_RED_DEG;
+            faceRedHeading(laneHeading);
+            driveForward(Math.abs(errRed));
+            faceRedHeading(PARK_HEADING_RED_DEG);
             squareOnWall();
         }
         setStep("PARKED (camera tries used up)");
+    }
+
+    /** Turn in place from {@link #plannedHeadingRedDeg} to a red-frame heading. */
+    private void faceRedHeading(double redHeadingDeg) {
+        double turnCcw = wrapDegrees(redHeadingDeg - plannedHeadingRedDeg);
+        RobotLog.i("[AUTO] %s face red h %.1f -> %.1f (turn %.1f deg CCW)",
+                step, plannedHeadingRedDeg, redHeadingDeg, turnCcw);
+        blindTurn(turnCcw);
+        plannedHeadingRedDeg = redHeadingDeg;
+    }
+
+    /** Robot-forward only (no strafe). Distance from drive-motor encoders. */
+    private void driveForward(double inches) {
+        if (inches <= 0.0) {
+            return;
+        }
+        blindDrive(0.0, TunableValues.AUTO_BLIND_DRIVE_POWER, inches);
     }
 
     /**
@@ -374,8 +419,9 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
         return TunableValues.AUTO_LENGTH_S - matchTimer.seconds();
     }
 
+    /** Field-edge Y on the red wall (−72). Blue maps to +72. Drive into this edge to square. */
     private static double redWallY() {
-        return -(TunableValues.FIELD_SIZE_IN / 2.0 - TunableValues.ROBOT_SIZE_IN / 2.0);
+        return -TunableValues.FIELD_SIZE_IN / 2.0;
     }
 
     private void writeTelemetry(List<AprilTagDetection> detections) {
@@ -390,7 +436,8 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
         telemetry.addData("PARK PLAN X", "%.1f", side.x(plannedRedParkX));
         telemetry.addData("HOPPER POS", "%.2f", robot.getHopper().getCommandedPosition());
         telemetry.addData("SHOOTER", "%.0f%% / %.0f ticks/s",
-                robot.getShooter().getCommandedPower() * 100.0, robot.getShooter().getMeasuredTps());
+                Math.abs(robot.getShooter().getAppliedPower()) * 100.0,
+                robot.getShooter().getMeasuredTps());
         if (detections != null) {
             addCellSeenTelemetry(detections);
         }

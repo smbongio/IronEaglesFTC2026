@@ -25,13 +25,13 @@ public final class TunableValues {
                     + "  Right stick X    yaw\n"
                     + "  Back             restore TeleOp start heading (Auto's park heading)\n"
                     + "Gamepad 2 (Operator):\n"
-                    + "  RT               hold: shooter forward at power\n"
-                    + "  RB               hold: shooter reverse at power\n"
+                    + "  RT               hold: shooter forward at set power\n"
+                    + "  RB               hold: shooter reverse at set power\n"
                     + "  D-pad up         tap: shooter power += 5%\n"
                     + "  D-pad down       tap: shooter power -= 5%\n"
                     + "  LT               hold: intake forward\n"
                     + "  LB               hold: intake reverse\n"
-                    + "  X                hold: hopper to feed (180° from home); release returns home\n"
+                    + "  X                hold: hopper to feed; release returns home\n"
                     + "  Y                hold: hopper to reverse feed; release returns home\n"
                     + "  Right stick Y    drawbridge: up raises (1), down lowers (0)";
 
@@ -50,10 +50,13 @@ public final class TunableValues {
     // Intake has no encoder. Fraction of full motor power while LT/LB is held.
     public static double INTAKE_POWER = 0.75;
 
-    // Open-loop shooter power while RT/RB is held. ~0.50 ≈ former 1300 ticks/s feedforward.
-    // Gamepad 2 D-pad up/down steps by SHOOTER_POWER_STEP, clipped to 0..1.
-    public static double SHOOTER_POWER = 0.50;
+    // Shooter open-loop percent power while RT/RB is held (no velocity PID, no ramp).
+    // D-pad steps by SHOOTER_POWER_STEP, clipped to 0..1. Encoder ticks/s are telemetry only.
+    // Auto: isAtSpeed after SHOOTER_SPINUP_SETTLE_S of continuous run; then dwell before feed.
+    public static double SHOOTER_POWER = 0.80;
     public static double SHOOTER_POWER_STEP = 0.05;
+    public static double SHOOTER_SPINUP_SETTLE_S = 1.5;
+    public static double SHOOTER_AT_SPEED_DWELL_S = 0.5;
     public static double SHOOTER_LOG_PERIOD_S = 0.2;
 
     // Hopper is a REV Smart Servo in angular mode (not continuous). Positions are fixed:
@@ -127,11 +130,12 @@ public final class TunableValues {
 
     // Blind Auto motion: drive-motor encoders for distance (not dead-wheel pods). Power is
     // open-loop; stop when mean |Δtick| reaches the target. IPS/DPS are safety timeouts only.
+    // Auto park uses forward/back + spins only (no strafe) to avoid mecanum roller slip.
     // Ticks/inch: goBILDA-ish 96 mm wheel / ~538 ticks/rev ≈ 45; re-measure on the floor.
-    // Strafe usually needs a slightly higher ticks/inch (rollers slip more).
     public static double DRIVE_TICKS_PER_INCH = 45.0;
     public static double DRIVE_STRAFE_TICKS_PER_INCH = 52.0;
-    public static double DRIVE_TICKS_PER_DEG = 25.0;
+    // Calibrated 2026-11-28 Auto: encoder "90°" at 25 t/deg was ~157° IMU → ~14 ticks/deg.
+    public static double DRIVE_TICKS_PER_DEG = 14.0;
     public static double AUTO_BLIND_DRIVE_POWER = 0.35;
     public static double AUTO_BLIND_FORWARD_IPS = 11.0;
     public static double AUTO_BLIND_STRAFE_IPS = 9.0;
@@ -139,9 +143,9 @@ public final class TunableValues {
     public static double AUTO_BLIND_TURN_DPS = 24.0;
     // Give encoder moves this much longer than the IPS estimate before aborting.
     public static double AUTO_BLIND_TIMEOUT_FACTOR = 2.0;
-    // Auto waits until the flywheel is at speed, or this timeout, before feeding.
-    public static double AUTO_SPINUP_S = 3.0;
-    // Hold the hopper at the feed position (1.0) this long, then return to upright (0.5).
+    // Auto: hold open-loop shooter this long after commanding power, then feed.
+    public static double AUTO_SPINUP_S = 5.0;
+    // Hold the hopper at feed this long in Auto, then return home.
     public static double AUTO_HOPPER_FEED_S = 2.0;
     // Brief wait after commanding home so the servo can reach 0.5 before we drive away.
     public static double AUTO_HOPPER_HOME_S = 0.5;
@@ -149,12 +153,15 @@ public final class TunableValues {
     // Red loading zone (park): tile A5 on the red wall, 23 in wide x 11 in deep.
     // We park on the zone edge nearest the wall we started on, then inset this many inches
     // toward the zone center so a short odometry miss still leaves us inside the box.
+    // Inset 9 in (was 3) for more margin when barely clipping the zone.
     public static double LOADING_ZONE_AUDIENCE_EDGE_X_IN = -24.5;
     public static double LOADING_ZONE_FAR_EDGE_X_IN = -47.5;
-    public static double AUTO_PARK_INSET_IN = 3.0;
-    // Y the robot drives along to the zone; keeps the robot clear of the hive frame.
-    public static double AUTO_PARK_LANE_Y_IN = -40.0;
-    // Drive to this far short of the red wall, then push into it to square up.
+    public static double AUTO_PARK_INSET_IN = 9.0;
+    // Y the robot drives along to the zone (more negative = closer to red wall / clear of hive).
+    // Was -40 → -46 → -52; now -58 (another 6 in toward the parking box).
+    // Final Y after wall-square is the field edge (±72); this only moves the X-transit lane.
+    public static double AUTO_PARK_LANE_Y_IN = -58.0;
+    // Drive to this far short of the field edge (±72), then push into it to square up.
     public static double AUTO_WALL_APPROACH_IN = 3.0;
     public static double AUTO_WALL_SQUARE_POWER = 0.25;
     public static long AUTO_WALL_SQUARE_MS = 600;
