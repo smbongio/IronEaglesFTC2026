@@ -143,6 +143,8 @@ public final class TunableValues {
     public static double AUTO_BLIND_TURN_DPS = 24.0;
     // Give encoder moves this much longer than the IPS estimate before aborting.
     public static double AUTO_BLIND_TIMEOUT_FACTOR = 2.0;
+    // Auto shoot uses this open-loop power (TeleOp keeps SHOOTER_POWER).
+    public static double AUTO_SHOOTER_POWER = 1.0;
     // Auto: hold open-loop shooter this long after commanding power, then feed.
     public static double AUTO_SPINUP_S = 5.0;
     // Hold the hopper at feed this long in Auto, then return home.

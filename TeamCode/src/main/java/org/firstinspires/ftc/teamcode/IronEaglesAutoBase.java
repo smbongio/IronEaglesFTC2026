@@ -145,28 +145,35 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
     }
 
     private void shoot() {
-        setStep("SPIN UP");
-        robot.getShooter().runShooter(1.0);
-        RobotLog.i("[AUTO] Shooter commanded %.0f%%; waiting %.2f s before feed",
-                TunableValues.SHOOTER_POWER * 100.0, TunableValues.AUTO_SPINUP_S);
-        ElapsedTime spin = new ElapsedTime();
-        while (opModeIsActive()
-                && spin.seconds() < TunableValues.AUTO_SPINUP_S
-                && timeLeft() > TunableValues.AUTO_END_MARGIN_S) {
-            updateRobot();
-            writeTelemetry(null);
+        // Use Auto-only power so TeleOp's SHOOTER_POWER default stays unchanged.
+        double teleOpPower = TunableValues.SHOOTER_POWER;
+        TunableValues.SHOOTER_POWER = TunableValues.AUTO_SHOOTER_POWER;
+        try {
+            setStep("SPIN UP");
+            robot.getShooter().runShooter(1.0);
+            RobotLog.i("[AUTO] Shooter commanded %.0f%%; waiting %.2f s before feed",
+                    TunableValues.SHOOTER_POWER * 100.0, TunableValues.AUTO_SPINUP_S);
+            ElapsedTime spin = new ElapsedTime();
+            while (opModeIsActive()
+                    && spin.seconds() < TunableValues.AUTO_SPINUP_S
+                    && timeLeft() > TunableValues.AUTO_END_MARGIN_S) {
+                updateRobot();
+                writeTelemetry(null);
+            }
+
+            setStep("HOPPER FEED");
+            robot.getHopper().goFeed();
+            waitSeconds(TunableValues.AUTO_HOPPER_FEED_S);
+
+            setStep("HOPPER HOME");
+            robot.getHopper().goHome();
+            waitSeconds(TunableValues.AUTO_HOPPER_HOME_S);
+
+            robot.getShooter().stop();
+            robot.getShooter().update();
+        } finally {
+            TunableValues.SHOOTER_POWER = teleOpPower;
         }
-
-        setStep("HOPPER FEED");
-        robot.getHopper().goFeed();
-        waitSeconds(TunableValues.AUTO_HOPPER_FEED_S);
-
-        setStep("HOPPER HOME");
-        robot.getHopper().goHome();
-        waitSeconds(TunableValues.AUTO_HOPPER_HOME_S);
-
-        robot.getShooter().stop();
-        robot.getShooter().update();
     }
 
     /**
