@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
 import com.qualcomm.robotcore.util.RobotLog;
 import org.firstinspires.ftc.teamcode.config.Alliance;
 import org.firstinspires.ftc.teamcode.config.MatchState;
@@ -23,7 +24,7 @@ import java.util.List;
  *   <li>Cell down only: wait for the partner to tip the hive.</li>
  *   <li>Spin the shooter to Auto ticks/s target, feed hopper, stop the shooter.</li>
  *   <li>Park with forward/back and in-place turns only (no strafe — mecanum slip).
- *       Distance from drive-motor encoders; heading steps are planned angles.</li>
+ *       Distance from drive-motor encoders; translates hold IMU heading with a light rx.</li>
  *   <li>Camera check: if our cell's tags are seen, turn–drive–turn to correct X and re-square.</li>
  * </ol>
  * Pose handoff to TeleOp uses mecanum+IMU, snapped by wall square + camera X.
@@ -108,9 +109,10 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
                 side.x(redStartX), side.y(redStartY), side.heading(redStartH));
         try {
             robot.getHopper().goHome();
+            plannedHeadingRedDeg = redStartH;
             double redShootX = redStartX + (up ? -1.0 : 1.0) * TunableValues.AUTO_MOVE_TO_CELL_IN;
             setStep("MOVE TO CELL");
-            // Shooter/camera face the cell: timed robot-reverse, no dead-wheel steering.
+            // Shooter/camera face the cell: robot-reverse with IMU heading hold.
             blindDrive(0.0, -TunableValues.AUTO_BLIND_DRIVE_POWER, TunableValues.AUTO_MOVE_TO_CELL_IN);
 
             if (!up) {
@@ -339,7 +341,9 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
 
     /**
      * Robot-centric translate using drive-motor encoders for distance (not dead wheels).
-     * Time from IPS is only a safety timeout.
+     * Time from IPS is only a safety timeout. When {@link TunableValues#AUTO_HEADING_HOLD}
+     * is on, applies a light IMU rx to hold {@link #plannedHeadingRedDeg} (field frame via
+     * {@link Alliance#heading}).
      */
     private void blindDrive(double x, double y, double inches) {
         if (inches <= 0.0 || !opModeIsActive()) {
@@ -357,13 +361,31 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
         double ips = nominalIps * (power / TunableValues.AUTO_BLIND_DRIVE_POWER);
         double timeoutS = (inches / Math.max(ips, 0.1)) * TunableValues.AUTO_BLIND_TIMEOUT_FACTOR;
         int[] start = robot.getDrivetrain().getWheelPositions();
-        RobotLog.i("[AUTO] %s encoder %s %.1f in at (x=%.2f y=%.2f) timeout %.2f s (%.0f ticks/in)",
-                step, strafe ? "strafe" : "drive", inches, x, y, timeoutS, ticksPerInch);
+        double holdFieldDeg = side.heading(plannedHeadingRedDeg);
+        boolean hold = TunableValues.AUTO_HEADING_HOLD && odometry.isPresent() && !strafe;
+        RobotLog.i("[AUTO] %s encoder %s %.1f in at (x=%.2f y=%.2f) holdH=%.1f timeout %.2f s (%.0f ticks/in)",
+                step, strafe ? "strafe" : "drive", inches, x, y, holdFieldDeg, timeoutS, ticksPerInch);
         ElapsedTime timer = new ElapsedTime();
+        ElapsedTime holdLog = new ElapsedTime();
         double traveled = 0.0;
         while (opModeIsActive() && timer.seconds() < timeoutS
                 && timeLeft() > TunableValues.AUTO_END_MARGIN_S) {
-            robot.getDrivetrain().drive(x, y, 0.0);
+            double rx = 0.0;
+            if (hold) {
+                double errDeg = wrapDegrees(holdFieldDeg - odometry.getHeadingDegrees());
+                if (Math.abs(errDeg) >= TunableValues.AUTO_HEADING_DEADBAND_DEG) {
+                    // Same sign convention as blindTurn: +CCW error → negative rx.
+                    rx = Range.clip(-TunableValues.AUTO_HEADING_P * errDeg,
+                            -TunableValues.AUTO_HEADING_MAX_RX,
+                            TunableValues.AUTO_HEADING_MAX_RX);
+                }
+                if (holdLog.seconds() >= 0.5) {
+                    RobotLog.i("[AUTO] %s heading hold want=%.1f imu=%.1f err=%.1f rx=%.2f",
+                            step, holdFieldDeg, odometry.getHeadingDegrees(), errDeg, rx);
+                    holdLog.reset();
+                }
+            }
+            robot.getDrivetrain().drive(x, y, rx);
             updateRobot();
             traveled = robot.getDrivetrain().meanAbsTravelInches(start, ticksPerInch);
             if (traveled >= inches) {
@@ -372,8 +394,9 @@ public abstract class IronEaglesAutoBase extends LinearOpMode {
             writeTelemetry(null);
         }
         robot.getDrivetrain().stop();
-        RobotLog.i("[AUTO] %s encoder %s done: %.1f / %.1f in in %.2f s",
-                step, strafe ? "strafe" : "drive", traveled, inches, timer.seconds());
+        RobotLog.i("[AUTO] %s encoder %s done: %.1f / %.1f in in %.2f s (imuH=%.1f wantH=%.1f)",
+                step, strafe ? "strafe" : "drive", traveled, inches, timer.seconds(),
+                odometry.isPresent() ? odometry.getHeadingDegrees() : Double.NaN, holdFieldDeg);
     }
 
     /**

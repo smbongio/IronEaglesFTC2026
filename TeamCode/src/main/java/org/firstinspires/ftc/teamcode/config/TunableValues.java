@@ -146,6 +146,12 @@ public final class TunableValues {
     public static double AUTO_BLIND_TURN_DPS = 24.0;
     // Give encoder moves this much longer than the IPS estimate before aborting.
     public static double AUTO_BLIND_TIMEOUT_FACTOR = 2.0;
+    // While translating in Auto, hold IMU heading to the planned face direction (no strafe).
+    // rx = -P * headingErrorDeg, clipped. Start gentle to avoid weave; raise P if it still drifts.
+    public static boolean AUTO_HEADING_HOLD = true;
+    public static double AUTO_HEADING_P = 0.02;
+    public static double AUTO_HEADING_MAX_RX = 0.15;
+    public static double AUTO_HEADING_DEADBAND_DEG = 1.5;
     // Auto shoot uses this ticks/s target (TeleOp keeps SHOOTER_TARGET_TPS).
     public static double AUTO_SHOOTER_TARGET_TPS = 1500.0;
     // Auto: hold shooter this long after commanding velocity, then feed.
